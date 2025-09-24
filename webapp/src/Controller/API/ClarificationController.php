@@ -10,6 +10,7 @@ use App\Entity\Problem;
 use App\Entity\Team;
 use App\Utils\Utils;
 use Doctrine\ORM\NonUniqueResultException;
+use Doctrine\ORM\Query\Expr\Join;
 use Doctrine\ORM\QueryBuilder;
 use Exception;
 use FOS\RestBundle\Controller\Annotations as Rest;
@@ -294,8 +295,10 @@ class ClarificationController extends AbstractRestController
             ->leftJoin('clar.sender', 's')
             ->leftJoin('clar.recipient', 'r')
             ->leftJoin('clar.problem', 'p')
+            ->leftJoin('c.problems', 'cp', Join::WITH, 'cp.problem = clar.problem')
             ->select('clar, c, r, reply, p')
             ->andWhere('clar.contest = :cid')
+            ->andWhere('clar.problem IS NULL OR cp.problem IS NOT NULL')
             ->setParameter('cid', $this->getContestId($request));
 
         if (!$this->dj->checkrole('api_reader') &&
