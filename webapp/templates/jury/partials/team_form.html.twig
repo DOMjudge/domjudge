@@ -1,6 +1,7 @@
 <div class="row">
     <div class="col-lg-4">
         {{ form_start(form) }}
+        {{ form_errors(form) }}
         {% if form.offsetExists('externalid') %}
             {{ form_row(form.externalid) }}
         {% endif %}
