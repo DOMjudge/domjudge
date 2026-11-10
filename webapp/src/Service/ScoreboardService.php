@@ -272,9 +272,28 @@ class ScoreboardService
             // 2. count submissions until correct submission
             // 3. determine time of first correct submission
 
+            // A submission without a (verified) judging result is still pending on both
+            // the public and jury scoreboards and must not contribute to runtime,
+            // submission counts, or solve status yet.
+            if ($judging === null || empty($judging->getResult()) ||
+                (!$useExternalJudgements && $verificationRequired && !$judging->getVerified())) {
+                if (!$correctPubl) {
+                    // For the jury: only consider it pending if we don't have a
+                    // correct one yet. This is needed because during the freeze
+                    // we consider submissions after the correct one for the
+                    // public to not leak any info.
+                    if (!$correctJury) {
+                        $pendingJury++;
+                    }
+                    $pendingPubl++;
+                }
+                // Don't do any more counting for this submission.
+                continue;
+            }
+
             // STEP 1:
             // runtime improvements should be possible for all correct submissions
-            if (!is_null($judging) && $judging->getResult() == Judging::RESULT_CORRECT) {
+            if ($judging->getResult() == Judging::RESULT_CORRECT) {
                 $runtime = (int) floor(1000*$judging->getMaxRuntime()); // round to milliseconds
                 $runtimeJury = min($runtimeJury, $runtime);
                 if (!$submission->isAfterFreeze()) {
@@ -289,21 +308,6 @@ class ScoreboardService
             }
 
             // STEP 2:
-            // Check if this submission has a publicly visible judging result:
-            if ($judging === null || empty($judging->getResult()) ||
-                (!$useExternalJudgements && $verificationRequired && !$judging->getVerified())) {
-                // For the jury: only consider it pending if we don't have a
-                // correct one yet. This is needed because during the freeze
-                // we consider submissions after the correct one for the
-                // public to not leak any info.
-                if (!$correctJury) {
-                    $pendingJury++;
-                }
-                $pendingPubl++;
-                // Don't do any more counting for this submission.
-                continue;
-            }
-
             // We need to count the submission always, except when we don't want
             // to count compiler penalties and the judging is a compiler error.
             $countSubmission = $compilePenalty || $judging->getResult() != Judging::RESULT_COMPILER_ERROR;
