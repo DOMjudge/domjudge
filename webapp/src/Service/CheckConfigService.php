@@ -5,6 +5,7 @@ namespace App\Service;
 use App\DataTransferObject\ConfigCheckItem;
 use App\Entity\Executable;
 use App\Entity\HasExternalIdInterface;
+use App\Entity\Judgehost;
 use App\Entity\Language;
 use App\Entity\Problem;
 use App\Entity\Team;
@@ -60,6 +61,14 @@ readonly class CheckConfigService
 
         $results['System'] = $system;
         $this->stopwatch->stopSection('System');
+
+        $this->stopwatch->openSection();
+        $judgehost = [
+            'judgedaemon_multiple' => $this->checkJudgehostMultiple(),
+        ];
+
+        $results['Judgehost'] = $judgehost;
+        $this->stopwatch->stopSection('Judgehost');
 
         $this->stopwatch->openSection();
         $config = [
@@ -304,6 +313,48 @@ readonly class CheckConfigService
         $this->stopwatch->stop(__FUNCTION__);
         return new ConfigCheckItem(
             caption: 'MySQL settings',
+            result: $result,
+            desc: $desc
+        );
+    }
+
+    public function checkJudgehostMultiple(): ConfigCheckItem
+    {
+        $this->stopwatch->start(__FUNCTION__);
+        $result = 'O';
+        $desc = "Only one judgedaemon per machine found.";
+        $judgehosts = $this->em->createQueryBuilder()
+            ->from(Judgehost::class, 'j')
+            ->select('j.judgehostid', 'j.hostname', 'j.hardwareid')
+            ->where('j.enabled = 1')
+            ->groupBy('j.judgehostid, j.hardwareid, j.hostname')
+            ->getQuery()
+            ->getResult();
+        $hostsByHardware = [];
+        foreach ($judgehosts as $judgehost) {
+            $hardwareid = trim($judgehost['hardwareid'] ?? '');
+            if ($hardwareid === '' || $hardwareid === 'Failed-reading') {
+                continue;
+            }
+            $url = $this->router->generate('jury_judgehost', ['judgehostid' => $judgehost['judgehostid']]);
+            $hostsByHardware[$hardwareid][] = sprintf('[%s](%s)', $judgehost['hostname'], $url);
+        }
+
+        $firstError = True;
+        foreach ($hostsByHardware as $machineId => $hosts) {
+            if (count($hosts) > 1) {
+                $result = 'W';
+                if ($firstError) {
+                    $desc = "Multiple enabled judgedaemons were found on the same machine:\n";
+                    $firstError = False;
+                }
+                $desc .= '  - ' . implode(', ', $hosts) . ", (hardwareID: " . $machineId . ")\n";
+            }
+        }
+
+        $this->stopwatch->stop(__FUNCTION__);
+        return new ConfigCheckItem(
+            caption: 'Judgehosts',
             result: $result,
             desc: $desc
         );
