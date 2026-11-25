@@ -141,15 +141,21 @@ class JudgehostController extends AbstractFOSRestController
         if (!$request->request->has('hostname')) {
             throw new BadRequestHttpException('Argument \'hostname\' is mandatory');
         }
+        if (!$request->request->has('hardware_id')) {
+            throw new BadRequestHttpException('Argument \'hardware_id\' is mandatory');
+        }
 
         $hostname = $request->request->get('hostname');
+        $hardwareid = $request->request->get('hardware_id');
 
         /** @var Judgehost|null $judgehost */
         $judgehost = $this->em->createQueryBuilder()
             ->from(Judgehost::class, 'j')
             ->select('j')
             ->andWhere('j.hostname = :hostname')
+            ->andWhere('j.hardwareid = :hardwareid')
             ->setParameter('hostname', $hostname)
+            ->setParameter('hardwareid', $hardwareid)
             ->setMaxResults(1)
             ->getQuery()
             ->getOneOrNullResult();
@@ -160,6 +166,7 @@ class JudgehostController extends AbstractFOSRestController
             $judgehost = new Judgehost();
             $judgehost->setHostname($hostname);
             $judgehost->setEnabled((bool)$this->config->get('judgehost_activated_by_default'));
+            $judgehost->setHardwareid($hardwareid);
             $this->em->persist($judgehost);
         }
         $judgehost->setLastIpAddress($request->getClientIp());
