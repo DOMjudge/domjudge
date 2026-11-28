@@ -366,10 +366,7 @@ class Submission extends BaseApiEntity implements
         return $this->getTeam()->getExternalid();
     }
 
-    #[OA\Property(nullable: true)]
-    #[Serializer\Groups([ARC::GROUP_NONSTRICT, CcsApiVersion::Format_2026_01->value])]
-    #[Serializer\VirtualProperty]
-    #[Serializer\SerializedName('account_id')]
+    #[Serializer\Exclude]
     public function getApiAccountId(): ?string
     {
         return $this->getUser()?->getExternalid();
