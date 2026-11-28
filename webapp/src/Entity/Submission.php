@@ -370,6 +370,7 @@ class Submission extends BaseApiEntity implements
     #[Serializer\Groups([ARC::GROUP_NONSTRICT, CcsApiVersion::Format_2026_01->value])]
     #[Serializer\VirtualProperty]
     #[Serializer\SerializedName('account_id')]
+    #[Serializer\Exclude]
     public function getApiAccountId(): ?string
     {
         return $this->getUser()?->getExternalid();
