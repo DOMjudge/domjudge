@@ -27,7 +27,7 @@
 
     {% if is_granted('ROLE_ADMIN') %}
         <p class="mt-4">
-            {% include 'jury/partials/_delete_button.html.twig' with {'entities': problems_current} %}
+            {% include 'jury/partials/_delete_button.html.twig' with {'entities': problems_current|merge(problems_other)} %}
             {{ button(path('jury_problem_add'), 'Add new problem', 'primary', 'plus') }}
             {{ button(path('jury_import_export', {'_fragment':'problemarchive'}), 'Import problem', 'primary', 'upload') }}
         </p>
