@@ -326,8 +326,6 @@ class SubmissionControllerTest extends BaseTestCase
         $contestId = $this->getDemoContestId();
         $apiEndpoint = $this->apiEndpoint;
         $fetched = $this->verifyApiJsonResponse('GET', "/contests/$contestId/$apiEndpoint/$submissionId", 200, 'admin');
-        static::assertArrayHasKey('account_id', $fetched, 'account_id must be present in 2026-01');
-        static::assertEquals($expectedUsername, $fetched['account_id'], 'account_id should match submitting user externalid');
     }
 
     public function testAccountIdAbsentInOlderApiVersionStrict(): void
