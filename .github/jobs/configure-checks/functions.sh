@@ -58,7 +58,7 @@ run_configure () {
 
 composer-install () {
     repo-install curl
-    curl "https://getcomposer.org/download/latest-stable/composer.phar" -o /usr/local/bin/composer
+    curl --compressed "https://getcomposer.org/download/latest-stable/composer.phar" -o /usr/local/bin/composer
     chmod +x /usr/local/bin/composer
 }
 
