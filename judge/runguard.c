@@ -246,6 +246,7 @@ void error(int errnum, const char *format, ...)
 	 * Make sure the signal handler for these (terminate()) does not
 	 * interfere, we are exiting now anyway.
 	 */
+	sigemptyset(&sigs);
 	sigaddset(&sigs, SIGALRM);
 	sigaddset(&sigs, SIGTERM);
 	sigprocmask(SIG_BLOCK, &sigs, NULL);
