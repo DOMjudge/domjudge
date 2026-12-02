@@ -260,6 +260,7 @@ void error(int errnum, const char *format, ...)
 	 * interfere, we are exiting now anyway.
 	 */
 	sigset_t sigs;
+	sigemptyset(&sigs);
 	sigaddset(&sigs, SIGALRM);
 	sigaddset(&sigs, SIGTERM);
 	sigprocmask(SIG_BLOCK, &sigs, nullptr);
