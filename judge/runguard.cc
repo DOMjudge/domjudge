@@ -234,6 +234,7 @@ void die(int errnum, std::format_string<Args...> fmt, Args&&... args)
 	 * interfere, we are exiting now anyway.
 	 */
 	sigset_t sigs;
+	sigemptyset(&sigs);
 	sigaddset(&sigs, SIGALRM);
 	sigaddset(&sigs, SIGTERM);
 	sigprocmask(SIG_BLOCK, &sigs, nullptr);
