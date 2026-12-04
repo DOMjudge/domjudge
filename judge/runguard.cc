@@ -799,6 +799,17 @@ long read_optarg_int(const char *desc, long minval, long maxval)
 	return arg;
 }
 
+template <typename T>
+T read_optarg_kb(const char *desc, long minval, T overflow_val)
+{
+	T val = (T) read_optarg_int(desc, minval, LONG_MAX);
+	/* Convert limit from kB to bytes and check for overflow */
+	if ( val!=(val*1024)/1024 ) {
+		return overflow_val;
+	}
+	return val * 1024;
+}
+
 void read_optarg_time(const char *desc, double *times)
 {
 	char *optcopy;
@@ -1147,22 +1158,10 @@ int main(int argc, char **argv)
 			read_optarg_time("cputime",cputimelimit);
 			break;
 		case 'm': /* memsize option */
-			memsize = (rlim_t) read_optarg_int("memory limit",1,LONG_MAX);
-			/* Convert limit from kB to bytes and check for overflow */
-			if ( memsize!=(memsize*1024)/1024 ) {
-				memsize = RLIM_INFINITY;
-			} else {
-				memsize *= 1024;
-			}
+			memsize = read_optarg_kb<rlim_t>("memory limit", 1, RLIM_INFINITY);
 			break;
 		case 'f': /* filesize option */
-			filesize = (rlim_t) read_optarg_int("filesize limit",1,LONG_MAX);
-			/* Convert limit from kB to bytes and check for overflow */
-			if ( filesize!=(filesize*1024)/1024 ) {
-				filesize = RLIM_INFINITY;
-			} else {
-				filesize *= 1024;
-			}
+			filesize = read_optarg_kb<rlim_t>("filesize limit", 1, RLIM_INFINITY);
 			break;
 		case 'p': /* nproc option */
 			nproc = (rlim_t) read_optarg_int("process limit",1,LONG_MAX);
@@ -1183,13 +1182,7 @@ int main(int argc, char **argv)
 			break;
 		case 's': /* streamsize option */
 			limit_streamsize = true;
-			streamsize = (size_t) read_optarg_int("streamsize limit",0,LONG_MAX);
-			/* Convert limit from kB to bytes and check for overflow */
-			if ( streamsize!=(streamsize*1024)/1024 ) {
-				streamsize = (size_t) LONG_MAX;
-			} else {
-				streamsize *= 1024;
-			}
+			streamsize = read_optarg_kb<size_t>("streamsize limit", 0, (size_t)LONG_MAX);
 			break;
 		case 'E': /* environment option */
 			preserve_environment = true;
