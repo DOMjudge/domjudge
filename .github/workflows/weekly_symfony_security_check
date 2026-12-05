@@ -1,0 +1,43 @@
+name: Weekly Symfony Security Check
+
+on:
+  schedule:
+    - cron: '0 17 * * 2'
+  workflow_dispatch:
+  push:
+    branches: [weekly_symfony]
+
+jobs:
+  get-versions:
+    runs-on: ubuntu-latest
+    outputs:
+      versions: ${{ steps.parse.outputs.versions }}
+    steps:
+      - name: Checkout default branch
+        uses: actions/checkout@v4
+
+      - name: Extract supported M.m versions from SECURITY.md
+        id: parse
+        run: |
+          versions=$(awk -F'|' '$3 ~ /:white_check_mark:/ { gsub(/^[[:space:]]+|\.x[[:space:]]*$/, "", $2); print $2 }' SECURITY.md | jq -R -s -c 'split("\n") | map(select(length > 0))')
+          echo "versions=$versions" >> "$GITHUB_OUTPUT"
+          echo "Detected versions: $versions"
+
+  security-check:
+    needs: get-versions
+    if: ${{ needs.get-versions.outputs.versions != '[]' }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ${{ fromJson(needs.get-versions.outputs.versions) }}
+    steps:
+      - name: Checkout branch ${{ matrix.version }}
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ matrix.version }}
+
+      - name: Run Symfony security check
+        uses: symfonycorp/security-checker-action@v5
+        with:
+          lock: composer.lock
