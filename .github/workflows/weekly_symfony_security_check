@@ -5,6 +5,7 @@ on:
     - cron: '0 17 * * 2'
   workflow_dispatch:
   push:
+    branches: [weekly_symfony]
 
 jobs:
   get-versions:
