@@ -598,8 +598,8 @@ void cgroup_create()
 	cgroup_add_value(string, "memory.oom.group", "1");
 
 	/* Set up cpu restrictions; we pin the task to a specific set of
-	   cpus. To make a cpuset exclusive, some additional outside setup
-	   is required, so for now, we will leave this commented out. */
+	   cpus. See create_cgroups for the setup to declare the CPU(s)
+	   used here as exclusive. */
 	if ( cpuset!=nullptr && strlen(cpuset)>0 ) {
 		if ( (cg_controller = cgroup_add_controller(cg, "cpuset"))==nullptr ) {
 			die(0,"cgroup_add_controller cpuset");
@@ -1326,17 +1326,6 @@ int main(int argc, char **argv)
 		die(errno,"installing signal handler");
 	}
 
-	if ( cpuset!=nullptr && strlen(cpuset)>0 ) {
-		std::set<unsigned> cpus = parse_cpuset(cpuset);
-		std::set<unsigned> online_cpus = read_cpuset("/sys/devices/system/cpu/online");
-
-		for(unsigned cpu : cpus) {
-			if ( !online_cpus.count(cpu) ) {
-				die(0, "requested pinning on CPU {} which is not online", cpu);
-			}
-		}
-	}
-
 	/* Make libcgroup ready for use */
 	ret = cgroup_init();
 	if ( ret!=0 ) {
@@ -1352,6 +1341,43 @@ int main(int argc, char **argv)
 	}
 	snprintf(cgroupname, 255, "domjudge/dj_cgroup_%d_%.16s_%d.%06d",
 	         getpid(), str, (int)progstarttime.tv_sec, (int)progstarttime.tv_usec);
+
+	/* Check that our parent cgroup was created by create_cgroups.
+	   Otherwise libcgroup will silently create it without setup. */
+	std::string parent = cgroup_path();
+	parent.erase(parent.rfind('/'));
+	struct stat parent_stat;
+	int parent_err = 0;
+	if ( stat(parent.c_str(), &parent_stat)!=0 ) {
+		parent_err = errno;
+	} else if ( !S_ISDIR(parent_stat.st_mode) ) {
+		parent_err = ENOTDIR;
+	}
+	if ( parent_err!=0 ) {
+		die(parent_err, "cannot use parent cgroup `{}'; run create_cgroups first", parent);
+	}
+
+	if ( cpuset!=nullptr && strlen(cpuset)>0 ) {
+		std::set<unsigned> cpus = parse_cpuset(cpuset);
+		std::set<unsigned> online_cpus = read_cpuset("/sys/devices/system/cpu/online");
+
+        /* Check that the CPUs we pin on are online. */
+		for(unsigned cpu : cpus) {
+			if ( !online_cpus.count(cpu) ) {
+				die(0, "requested pinning on CPU {} which is not online", cpu);
+			}
+		}
+
+        /* Check that our parent cgroup has the CPUs we pin on. The kernel
+           silently replaces the CPUs it does not have by all cgroup CPUs. */
+		std::set<unsigned> parent_cpus = read_cpuset((parent + "/cpuset.cpus.effective").c_str());
+
+		for(unsigned cpu : cpus) {
+			if ( !parent_cpus.count(cpu) ) {
+				die(0, "pin CPU {} is not part of cgroup CPU set `{}'", cpu, parent);
+			}
+		}
+	}
 
 	cgroup_create();
 
