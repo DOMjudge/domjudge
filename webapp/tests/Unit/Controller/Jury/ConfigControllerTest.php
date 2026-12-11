@@ -2,11 +2,13 @@
 
 namespace App\Tests\Unit\Controller\Jury;
 
+use App\Entity\AuditLog;
 use App\Entity\Contest;
 use App\Entity\Event;
 use App\Service\ConfigurationService;
 use App\Tests\Unit\BaseTestCase;
 use App\Utils\CcsApiVersion;
+use App\Utils\Utils;
 use Doctrine\ORM\EntityManagerInterface;
 
 class ConfigControllerTest extends BaseTestCase
@@ -126,6 +128,28 @@ class ConfigControllerTest extends BaseTestCase
         $this->checkStatusAndFollowRedirect();
         self::assertSelectorExists('div.alert-info li:contains("memory_limit")');
         self::assertSame(123456, $this->getConfig('memory_limit'));
+    }
+
+    public function testSaveLongPrintCommand(): void
+    {
+        $longCommand = 'enscript -C -b "Team [teamid] ([teamname]) - [location] - [original]" -f Courier9 --highlight=[language] -p - [file] | '
+            . 'lpr -P printer-with-a-long-queue-name -o sides=two-sided-long-edge -o media=A4 -o fit-to-page -o job-sheets=none '
+            . '-T "DOMjudge print job for [username] in [location]"';
+        self::assertGreaterThan(255, strlen($longCommand));
+
+        $this->submitConfig(fn(array $config) => ['print_command' => $longCommand] + $config);
+        $this->checkStatusAndFollowRedirect();
+        self::assertSelectorExists('div.alert-info li:contains("print_command")');
+        self::assertSame($longCommand, $this->getConfig('print_command'));
+
+        $em = static::getContainer()->get(EntityManagerInterface::class);
+        $auditLog = $em->getRepository(AuditLog::class)->findOneBy(
+            ['datatype' => 'configuration', 'dataid' => 'print_command', 'action' => 'updated'],
+            ['logid' => 'DESC']
+        );
+        self::assertNotNull($auditLog);
+        self::assertSame(Utils::cutString(Utils::jsonEncode($longCommand), 254), $auditLog->getExtrainfo());
+        self::assertSame(255, mb_strlen($auditLog->getExtrainfo()));
     }
 
     public function testSaveInvalidMemoryLimit(): void
