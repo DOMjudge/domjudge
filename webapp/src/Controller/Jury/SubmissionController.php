@@ -759,7 +759,7 @@ class SubmissionController extends BaseController
                 $errors = [];
                 $this->maybeGetErrors('Compile config',
                     $this->dj->getCompileConfig($submission),
-                    $sampleJudgeTask->getCompileConfig(),
+                    $sampleJudgeTask->getCompileConfig() ?? '{}',
                     $errors);
                 $this->maybeGetErrors('Run config',
                     $this->dj->getRunConfig($contestProblem, $submission),

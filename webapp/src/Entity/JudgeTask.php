@@ -326,7 +326,7 @@ class JudgeTask
         return $this;
     }
 
-    public function getCompileConfig(): string
+    public function getCompileConfig(): ?string
     {
         return $this->compile_config;
     }
