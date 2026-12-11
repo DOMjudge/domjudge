@@ -549,3 +549,12 @@ table.table-full-clickable-cell tr .table-button-head-right-right{
 .data-table .table-row-child .group-toggle-cell {
     border-left: 3px solid var(--bs-primary);
 }
+
+.file-button {
+    position:absolute;
+    inset:0;
+    width:100%;
+    height:100%;
+    opacity:0;
+    cursor:pointer;
+}
