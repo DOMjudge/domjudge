@@ -18,6 +18,7 @@ use App\Entity\Testcase;
 use App\Entity\TestcaseContent;
 use App\Service\ConfigurationService;
 use App\Service\DOMJudgeService;
+use App\Service\ScoreboardRenderCache;
 use App\Service\ScoreboardService;
 use App\Utils\Scoreboard\Scoreboard;
 use App\Utils\Scoreboard\ScoreboardMatrixItem;
@@ -92,7 +93,8 @@ class ScoreboardIntegrationTest extends KernelTestCase
         $this->em = self::getContainer()->get('doctrine')->getManager();
         $this->ss = new ScoreboardService(
             $this->em, $this->dj, $this->config,
-            self::getContainer()->get(LoggerInterface::class)
+            self::getContainer()->get(LoggerInterface::class),
+            self::getContainer()->get(ScoreboardRenderCache::class)
         );
 
         // Create a contest, problems and teams for which to test the

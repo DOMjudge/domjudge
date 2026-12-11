@@ -51,8 +51,8 @@ class PublicController extends BaseController
         parent::__construct($em, $eventLog, $dj, $kernel);
     }
 
-    #[Route(path: '', name: 'public_index')]
-    #[Route(path: '/scoreboard')]
+    #[Route(path: '', name: 'public_index', defaults: ['_scoreboard_cache' => true])]
+    #[Route(path: '/scoreboard', defaults: ['_scoreboard_cache' => true])]
     #[ReleaseSessionLock]
     public function scoreboardAction(
         Request $request,
@@ -90,8 +90,15 @@ class PublicController extends BaseController
             $refreshUrl = sprintf('?%s', http_build_query($refreshParams));
         }
 
+        // Must match the variables public/scoreboard.html.twig passes to the scoreboard partial.
+        $tableContext = $request->isXmlHttpRequest() ? [] : [
+            'submissions_route' => 'public_submissions',
+            'submissions_data_route' => 'public_submissions_data_cell',
+        ];
         $data = $this->scoreboardService->getScoreboardTwigData(
-            $request, $response, $refreshUrl, false, true, $static, $contest
+            $request, $response, $refreshUrl, false, true, $static, $contest,
+            renderView: $this->renderView(...),
+            tableContext: $tableContext,
         );
 
         if ($static) {

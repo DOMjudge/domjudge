@@ -43,6 +43,7 @@ class ScoreboardService
         protected readonly DOMJudgeService $dj,
         protected readonly ConfigurationService $config,
         protected readonly LoggerInterface $logger,
+        protected readonly ScoreboardRenderCache $renderCache,
     ) {}
 
     /**
@@ -517,6 +518,8 @@ class ScoreboardService
         if ($refreshFirstToSolvePeers && ($hadBlockedFirstToSolve || $mayBlockFirstToSolve)) {
             $this->refreshFirstToSolvePeers($contest, $team, $problem);
         }
+
+        $this->renderCache->invalidate();
     }
 
     /**
@@ -737,6 +740,8 @@ class ScoreboardService
                                                     ['lock' => $lockString]) != 1) {
             throw new Exception('ScoreboardService::updateRankCache failed to release lock');
         }
+
+        $this->renderCache->invalidate();
     }
 
     public const SCALE = 9;
@@ -963,6 +968,7 @@ class ScoreboardService
             $this->updateRankCache($contest, $team);
         }
 
+        $this->renderCache->invalidate();
         $progressReporter(100, '');
     }
 
@@ -1133,11 +1139,18 @@ class ScoreboardService
      * Get the scoreboard Twig data for a given contest.
      *
      * @return array{refresh?: array{after: int, url: string, ajax: bool}, static: bool, contest?: Contest,
-     *               scoreFilter?: Filter, scoreboard: Scoreboard, filterValues: array<string, string[]>,
+     *               scoreFilter?: Filter, scoreboard: null|Scoreboard, filterValues: array<string, string[]>,
      *               groupedAffiliations: null|array<array<string, array<array{id: string, name: string}>>>,
      *               showFlags: int, showAffiliationLogos: bool, showAffiliations: int, showPending: int,
      *               showTeamSubmissions: int, scoreInSeconds: bool, maxWidth: int, jury?: bool,
-     *               public?: bool, ajax?: bool}
+     *               public?: bool, ajax?: bool,
+     *               scoreboardTable?: string}
+     *
+     * @param null|callable(string, array<string, mixed>): string $renderView
+     *                     When given, the (non-jury) scoreboard table is taken from the shared
+     *                     render cache and rendered with this callable if needed. The table is then
+     *                     returned as `scoreboardTable` and `scoreboard` will be null.
+     * @param array<string, mixed> $tableContext Extra Twig variables the table depends on.
      */
     public function getScoreboardTwigData(
         ?Request $request,
@@ -1149,6 +1162,8 @@ class ScoreboardService
         ?Contest $contest = null,
         ?Scoreboard $scoreboard = null,
         bool $forceUnfrozen = false,
+        ?callable $renderView = null,
+        array $tableContext = [],
     ): array {
         $data = [
             'refresh' => [
@@ -1157,6 +1172,7 @@ class ScoreboardService
                 'ajax' => true,
              ],
              'static' => $static,
+             'scoreboard' => null,
         ];
         if ($static && $contest && ($forceUnfrozen || $contest->getFreezeData()->showFinal())) {
             unset($data['refresh']);
@@ -1169,7 +1185,9 @@ class ScoreboardService
             } else {
                 $scoreFilter = null;
             }
-            if ($scoreboard === null) {
+            $useRenderCache = $renderView !== null && $scoreboard === null && !$jury && !$forceUnfrozen
+                && $this->renderCache->isEnabled() && $contest->getFreezeData()->started();
+            if ($scoreboard === null && !$useRenderCache) {
                 $scoreboard = $this->getScoreboard(
                     contest: $contest,
                     jury: $jury,
@@ -1194,7 +1212,7 @@ class ScoreboardService
             $data['scoreFilter']          = $scoreFilter;
             $data['scoreboard']           = $scoreboard;
             $data['filterValues']         = $this->getFilterValues($contest, $jury);
-            $data['groupedAffiliations']  = empty($scoreboard) ? $this->getGroupedAffiliations($contest) : null;
+            $data['groupedAffiliations']  = empty($scoreboard) && !$useRenderCache ? $this->getGroupedAffiliations($contest) : null;
             $data['showFlags']            = $this->config->get('show_flags');
             $data['showAffiliationLogos'] = $this->config->get('show_affiliation_logos');
             $data['showAffiliations']     = $this->config->get('show_affiliations');
@@ -1202,6 +1220,33 @@ class ScoreboardService
             $data['showTeamSubmissions']  = $this->config->get('show_teams_submissions');
             $data['scoreInSeconds']       = $this->config->get('score_in_seconds');
             $data['maxWidth']             = $this->config->get('team_column_width');
+
+            if ($useRenderCache) {
+                $tableContext += [
+                    'jury' => false,
+                    'public' => $public,
+                    'static' => $static,
+                    'displayRank' => true,
+                    'showLegends' => true,
+                    'baseUrl' => $request?->getBaseUrl(),
+                    'pathInfo' => $static ? $request?->getPathInfo() : null,
+                ];
+                $data['scoreboardTable'] = $this->renderCache->getTable(
+                    $contest,
+                    $tableContext,
+                    $scoreFilter,
+                    function () use ($renderView, $data, $tableContext, $contest, $scoreFilter): string {
+                        $scoreboard = $this->getScoreboard(contest: $contest, filter: $scoreFilter);
+                        return $renderView('partials/scoreboard_table.html.twig', [
+                            ...$data,
+                            ...$tableContext,
+                            'scoreboard' => $scoreboard,
+                            'current_contest' => $contest,
+                        ]);
+                    },
+                );
+                $response?->headers->set('X-Scoreboard-Cache', $this->renderCache->getLastStatus());
+            }
         }
 
         if ($request && $request->isXmlHttpRequest()) {

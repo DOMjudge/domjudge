@@ -18,6 +18,7 @@ use App\Entity\TestcaseGroup;
 use App\Entity\TestcaseAggregationType;
 use App\Service\ConfigurationService;
 use App\Service\DOMJudgeService;
+use App\Service\ScoreboardRenderCache;
 use App\Service\ScoreboardService;
 use App\Utils\Scoreboard\Scoreboard;
 use App\Utils\Scoreboard\TeamScore;
@@ -97,7 +98,8 @@ class ScoringScoreboardIntegrationTest extends KernelTestCase
         $this->em = self::getContainer()->get('doctrine')->getManager();
         $this->ss = new ScoreboardService(
             $this->em, $this->dj, $this->config,
-            self::getContainer()->get(LoggerInterface::class)
+            self::getContainer()->get(LoggerInterface::class),
+            self::getContainer()->get(ScoreboardRenderCache::class)
         );
 
         // Create a SCORING contest
