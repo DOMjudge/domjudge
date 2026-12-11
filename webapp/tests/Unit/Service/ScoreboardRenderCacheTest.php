@@ -364,6 +364,28 @@ CHILD;
         self::assertSame('bypass', $cache->getLastStatus());
     }
 
+    public function testPostRenderVersionReadFailurePreventsStorage(): void
+    {
+        $pool = $this->createMock(CacheItemPoolInterface::class);
+        $reads = 0;
+        $pool->expects(self::exactly(4))->method('getItem')->with('version')->willReturnCallback(function (string $key) use (&$reads): CacheItemInterface {
+            if (++$reads === 4) {
+                throw new \RuntimeException('pool unavailable');
+            }
+            return $this->pool->getItem($key);
+        });
+        $cache = $this->newCache($pool);
+        $this->beginRequest($cache);
+        $render = static function (bool $holes) use (&$reads): string {
+            self::assertTrue($holes);
+            self::assertSame(3, $reads);
+            return 'rendered';
+        };
+        self::assertSame('rendered', $this->table($render, $cache));
+        self::assertSame('bypass', $cache->getLastStatus());
+        self::assertSame([], glob($this->directory . '/scoreboard_tables/*.cache'));
+    }
+
     public function testMultipleHolesForOneTeamPreserveOffsetsAcrossCacheHits(): void
     {
         $constants = (new \ReflectionClass(ScoreboardRenderCache::class))->getConstants();
@@ -487,14 +509,158 @@ CHILD;
         self::assertIsString((new \ReflectionProperty($cache, 'requestVersion'))->getValue($cache));
     }
 
-    public function testVersionChangeDuringRenderingPreventsStorage(): void
+    public function testVersionChangeDuringRenderingStoresStaleSource(): void
     {
+        $version = $this->pool->getItem('version')->get();
         $result = $this->table(function (bool $holes): string {
             $this->cache->invalidate();
             return (string)$this->cache->hole(1, null, $holes, 'normal', 'own');
         }, teamId: 1);
         self::assertSame('own', $result);
+        self::assertSame('update', $this->cache->getLastStatus());
+        $contents = file_get_contents($this->bodyFile());
+        $entry = json_decode(strstr($contents, "\n", true), true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame($version, $entry['version']);
+        self::assertNotSame($this->pool->getItem('version')->get(), $entry['version']);
+        $this->beginRequest($this->cache);
+        $child = $this->holdLock();
+        try {
+            self::assertSame('own', $this->table(static fn() => self::fail('Stale source must not render'), teamId: 1));
+            self::assertSame('stale', $this->cache->getLastStatus());
+            self::assertSame($contents, file_get_contents($this->bodyFile()));
+        } finally {
+            $this->releaseChild($child);
+        }
+        self::assertSame('rebuilt', $this->table(static fn() => 'rebuilt'));
+        self::assertSame('miss', $this->cache->getLastStatus());
+        $entry = json_decode(strstr(file_get_contents($this->bodyFile()), "\n", true), true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame($this->pool->getItem('version')->get(), $entry['version']);
+    }
+
+    /** @return iterable<string, array{bool}> */
+    public static function versionChanges(): iterable
+    {
+        yield 'unchanged' => [false];
+        yield 'changed during render' => [true];
+    }
+
+    #[DataProvider('versionChanges')]
+    public function testStoredEntryTimeIsRenderStart(bool $invalidate): void
+    {
+        $before = microtime(true);
+        $inside = null;
+        $this->table(function () use (&$inside, $invalidate): string {
+            $inside = microtime(true);
+            if ($invalidate) {
+                $this->cache->invalidate();
+            }
+            usleep(10_000);
+            return 'rendered';
+        });
+        $entry = json_decode(strstr(file_get_contents($this->bodyFile()), "\n", true), true, 512, JSON_THROW_ON_ERROR);
+        self::assertGreaterThanOrEqual($before, $entry['time']);
+        self::assertLessThanOrEqual($inside, $entry['time']);
+        self::assertSame($invalidate ? 'update' : 'miss', $this->cache->getLastStatus());
+    }
+
+    /** @return iterable<string, array{?int, bool}> */
+    public static function obsoleteRequests(): iterable
+    {
+        foreach ([false, true] as $underLock) {
+            $where = $underLock ? 'under lock' : 'before lock';
+            yield "usable stale entry $where" => [2, $underLock];
+            yield "expired stale entry $where" => [31, $underLock];
+            yield "no entry $where" => [null, $underLock];
+        }
+    }
+
+    #[DataProvider('obsoleteRequests')]
+    public function testObsoleteRequestServesStaleWhenUsable(?int $age, bool $underLock): void
+    {
+        $contents = null;
+        if ($age !== null) {
+            $this->table();
+            $this->ageEntry($age);
+            $contents = file_get_contents($this->bodyFile());
+        }
+        $pool = $this->createMock(CacheItemPoolInterface::class);
+        $reads = 0;
+        $pool->method('getItem')->willReturnCallback(function (string $key) use (&$reads): CacheItemInterface {
+            if ($key === 'version' && ++$reads === 2) {
+                $this->cache->invalidate();
+            }
+            return $this->pool->getItem($key);
+        });
+        $reader = $this->newCache($underLock ? $pool : null);
+        $this->beginRequest($reader);
+        $reads = 0;
+        if (!$underLock) {
+            $this->cache->invalidate();
+        }
+        $render = static function (bool $holes): string {
+            self::assertFalse($holes);
+            return 'uncached';
+        };
+        $usable = $age !== null && $age < 30;
+        self::assertSame($usable ? 'rendered' : 'uncached', $this->table(
+            $usable ? static fn() => self::fail('Usable stale entry must not render') : $render,
+            $reader
+        ));
+        self::assertSame($usable ? 'stale' : 'bypass', $reader->getLastStatus());
+        if ($contents !== null) {
+            self::assertSame($contents, file_get_contents($this->bodyFile()));
+        } else {
+            self::assertSame([], glob($this->directory . '/scoreboard_tables/*.cache'));
+        }
+    }
+
+    public function testVersionChangeWhileWaitingServesStaleSource(): void
+    {
+        $this->table();
+        $this->ageEntry(31);
+        $version = $this->pool->getItem('version')->get();
+        $pool = $this->createMock(CacheItemPoolInterface::class);
+        $reads = 0;
+        $pool->method('getItem')->willReturnCallback(function (string $key) use (&$reads): CacheItemInterface {
+            if ($key === 'version' && ++$reads === 2) {
+                $this->cache->invalidate();
+            }
+            return $this->pool->getItem($key);
+        });
+        $reader = $this->newCache($pool);
+        $this->beginRequest($reader);
+        $reads = 0;
+        $child = $this->holdLock(true);
+        try {
+            self::assertSame('from-other-process', $this->table(static fn() => self::fail('Waiter must use stale source'), $reader));
+            self::assertSame('stale', $reader->getLastStatus());
+            $entry = json_decode(strstr(file_get_contents($this->bodyFile()), "\n", true), true, 512, JSON_THROW_ON_ERROR);
+            self::assertSame($version, $entry['version']);
+            self::assertNotSame($this->pool->getItem('version')->get(), $entry['version']);
+        } finally {
+            $this->releaseChild($child);
+        }
+    }
+
+    public function testObsoleteRequestDoesNotOverwriteNewerEntry(): void
+    {
+        $this->table();
+        $this->cache->invalidate();
+        $writer = $this->newCache();
+        $this->beginRequest($writer);
+        self::assertSame('newer', $this->table(static fn() => 'newer', $writer));
+        $this->ageEntry(2);
+        $contents = file_get_contents($this->bodyFile());
+        self::assertSame('newer', $this->table(static fn() => self::fail('Newer entry must not be overwritten')));
+        self::assertSame('stale', $this->cache->getLastStatus());
+        self::assertSame($contents, file_get_contents($this->bodyFile()));
+        $this->ageEntry(31);
+        $contents = file_get_contents($this->bodyFile());
+        self::assertSame('uncached', $this->table(static function (bool $holes): string {
+            self::assertFalse($holes);
+            return 'uncached';
+        }));
         self::assertSame('bypass', $this->cache->getLastStatus());
-        self::assertSame([], glob($this->directory . '/scoreboard_tables/*.cache'));
+        self::assertSame($contents, file_get_contents($this->bodyFile()));
     }
 }

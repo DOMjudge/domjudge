@@ -202,6 +202,9 @@ class ScoreboardRenderCache implements ResetInterface
             return $this->serveEntry($entry, $myTeamId, 'hit') ?? $this->renderUncached($render);
         }
         if ($this->requestVersion !== $version) {
+            if ($this->canServeStale($entry)) {
+                return $this->serveEntry($entry, $myTeamId, 'stale') ?? $this->renderUncached($render);
+            }
             return $this->renderUncached($render);
         }
         $lock = $this->openLock($key);
@@ -249,14 +252,21 @@ class ScoreboardRenderCache implements ResetInterface
                     break;
                 }
                 if ($this->requestVersion !== $version) {
+                    if ($this->canServeStale($entry)) {
+                        if (($served = $this->serveEntry($entry, $myTeamId, 'stale')) !== null) {
+                            return $served;
+                        }
+                    }
                     break;
                 }
                 $entry = $this->renderEntry($render, $this->requestVersion);
                 if ($entry === null || $this->freezeFlags($contest) !== $freezeFlags) {
                     break;
                 }
-                $stored = $this->requestVersion === $this->getVersion() && $this->storeEntry($key, $entry);
-                if (($served = $this->serveEntry($entry, $myTeamId, $stored ? 'miss' : 'bypass')) !== null) {
+                $version = $this->getVersion();
+                $stored = $version !== null && $this->storeEntry($key, $entry);
+                $status = $stored ? ($this->requestVersion === $version ? 'miss' : 'update') : 'bypass';
+                if (($served = $this->serveEntry($entry, $myTeamId, $status)) !== null) {
                     return $served;
                 }
                 break;
@@ -369,18 +379,19 @@ REGEX, "\n", $html) ?? $html;
         $nonce = bin2hex(random_bytes(16));
         $previousNonce = $this->holeNonce;
         $this->holeNonce = $nonce;
+        $renderStart = microtime(true);
         try {
             $rendered = self::collapseTableWhitespace($render(true));
         } finally {
             $this->holeNonce = $previousNonce;
         }
-        return $this->parse($rendered, $version, $nonce);
+        return $this->parse($rendered, $version, $nonce, $renderStart);
     }
 
     /**
      * @return array{version: string, time: float, html: string, holes: array<int, list<array{int, int, string}>>}|null
      */
-    private function parse(string $rendered, string $version, string $nonce): ?array
+    private function parse(string $rendered, string $version, string $nonce, float $renderStart): ?array
     {
         $html = '';
         $holes = [];
@@ -409,7 +420,7 @@ REGEX, "\n", $html) ?? $html;
             $offset = $end + strlen(self::HOLE_END);
         }
         $html .= substr($rendered, $offset);
-        return ['version' => $version, 'time' => microtime(true), 'html' => $html, 'holes' => $holes];
+        return ['version' => $version, 'time' => $renderStart, 'html' => $html, 'holes' => $holes];
     }
 
     /**
