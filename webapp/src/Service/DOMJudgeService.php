@@ -199,14 +199,26 @@ class DOMJudgeService implements ResetInterface
      */
     private function filterContestsAccessibleByTeam(QueryBuilder $qb, int $teamId, bool $orPublic = false): void
     {
-        $condition = 'ct.teamid = :teamid OR tct.teamid = :teamid OR c.openToAllTeams = 1';
+        // Use subqueries instead of joining the teams: joining multiplies the rows per contest
+        // by the number of teams in it, which all need to be hydrated.
+        $viaTeam = $this->em->createQueryBuilder()
+            ->select('ct_c.cid')
+            ->from(Contest::class, 'ct_c')
+            ->innerJoin('ct_c.teams', 'ct_t')
+            ->andWhere('ct_t.teamid = :teamid')
+            ->getDQL();
+        $viaCategory = $this->em->createQueryBuilder()
+            ->select('tc_c.cid')
+            ->from(Contest::class, 'tc_c')
+            ->innerJoin('tc_c.team_categories', 'tc_tc')
+            ->innerJoin('tc_tc.teams', 'tc_t')
+            ->andWhere('tc_t.teamid = :teamid')
+            ->getDQL();
+        $condition = sprintf('c.cid IN (%s) OR c.cid IN (%s) OR c.openToAllTeams = 1', $viaTeam, $viaCategory);
         if ($orPublic) {
             $condition = 'c.public = 1 OR ' . $condition;
         }
-        $qb->leftJoin('c.teams', 'ct')
-            ->leftJoin('c.team_categories', 'tc')
-            ->leftJoin('tc.teams', 'tct')
-            ->andWhere($condition)
+        $qb->andWhere($condition)
             ->setParameter('teamid', $teamId);
     }
 
