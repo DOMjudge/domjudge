@@ -708,6 +708,7 @@ class SubmissionController extends BaseController
             'combinedRunCompare' => $submission->getProblem()->isInteractiveProblem(),
             'requestedOutputCount' => $requestedOutputCount,
             'version_warnings' => [],
+            'prev_judging_version_warnings' => [],
             'isMultiPassProblem' => $submission->getProblem()->isMultipassProblem(),
             'thumbnailSize' => $this->config->get('thumbnail_size'),
             'isAnalystMode' => $this->config->get('lazy_eval_results') === DOMJudgeService::EVAL_ANALYST,
@@ -755,6 +756,13 @@ class SubmissionController extends BaseController
             if (count($unique_runner_versions) > 1) {
                 $twigData['version_warnings']['runner'] = array_keys($unique_runner_versions);
             }
+            if ($prevJudging = $selectedJudging->getOriginalJudging()) {
+                $twigData['prev_judging_version_warnings'] = $this->getPrevJudgingVersionWarnings(
+                    $prevJudging,
+                    $unique_compiler_versions,
+                    $unique_runner_versions
+                );
+            }
             if ($sampleJudgeTask !== null) {
                 $errors = [];
                 $this->maybeGetErrors('Compile config',
@@ -790,6 +798,23 @@ class SubmissionController extends BaseController
                         $label = 'Compare config';
                     }
                     $this->maybeGetErrors($label, $expectedConfig, $judgeTask->getCompareConfig(), $errors);
+                }
+                $language = $submission->getLanguage();
+                foreach ([
+                    'Compiler' => [$language->getCompilerVersion(), array_keys($unique_compiler_versions)],
+                    'Runner' => [$language->getRunnerVersion(), array_keys($unique_runner_versions)],
+                ] as $label => [$canonical, $usedVersions]) {
+                    if (!empty($canonical)) {
+                        $mismatched = array_values(array_filter($usedVersions, static fn(string $v): bool => $v !== $canonical));
+                        if (!empty($mismatched)) {
+                            $errors[] = $label . ' version changes:';
+                            $canonicalLine = explode("\n", trim($canonical), 2)[0];
+                            foreach ($mismatched as $v) {
+                                $vLine = explode("\n", trim($v), 2)[0];
+                                $errors[] = '- ' . ($vLine !== $canonicalLine ? "$vLine → $canonicalLine" : "$v → $canonical");
+                            }
+                        }
+                    }
                 }
                 if (!empty($errors)) {
                     if ($selectedJudging->getValid()) {
@@ -1534,5 +1559,60 @@ class SubmissionController extends BaseController
             $allErrors[] = $type . ' changes:';
             array_push($allErrors, ...$errors);
         }
+    }
+
+    /**
+     * Check if a rejudging used a different compiler/runner version than its original judging.
+     *
+     * @param array<string, true> $currentCompilerVersions
+     * @param array<string, true> $currentRunnerVersions
+     * @return array<string, array{prevJudgingId: int, prev: list<string>, current: list<string>}>
+     */
+    private function getPrevJudgingVersionWarnings(
+        Judging $prevJudging,
+        array $currentCompilerVersions,
+        array $currentRunnerVersions
+    ): array {
+        if (empty($currentCompilerVersions) && empty($currentRunnerVersions)) {
+            return [];
+        }
+
+        /** @var list<array{compilerVersion: ?string, runnerVersion: ?string}> $rows */
+        $rows = $this->em->createQueryBuilder()
+            ->select('DISTINCT v.compilerVersion AS compilerVersion', 'v.runnerVersion AS runnerVersion')
+            ->from(JudgeTask::class, 'jt')
+            ->innerJoin('jt.version', 'v')
+            ->andWhere('jt.jobid = :prevJudgingId')
+            ->andWhere('jt.type = :type')
+            ->setParameter('prevJudgingId', $prevJudging->getJudgingid())
+            ->setParameter('type', JudgeTaskType::JUDGING_RUN)
+            ->getQuery()
+            ->getArrayResult();
+
+        /** @var array<string, true> $prevCompiler */
+        $prevCompiler = [];
+        /** @var array<string, true> $prevRunner */
+        $prevRunner = [];
+        foreach ($rows as $row) {
+            if (!empty($row['compilerVersion'])) {
+                $prevCompiler[$row['compilerVersion']] = true;
+            }
+            if (!empty($row['runnerVersion'])) {
+                $prevRunner[$row['runnerVersion']] = true;
+            }
+        }
+
+        $warnings = [];
+        foreach (['compiler' => [$prevCompiler, $currentCompilerVersions], 'runner' => [$prevRunner, $currentRunnerVersions]] as $type => [$prev, $current]) {
+            if (!empty($prev) && !empty($current) && $prev != $current) {
+                $warnings[$type] = [
+                    'prevJudgingId' => $prevJudging->getJudgingid(),
+                    'prev' => array_keys($prev),
+                    'current' => array_keys($current),
+                ];
+            }
+        }
+
+        return $warnings;
     }
 }
