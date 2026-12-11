@@ -4,12 +4,15 @@ namespace App\Tests\Unit\Controller\Jury;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use App\DataFixtures\Test\SampleSubmissionsFixture;
+use App\Doctrine\DBAL\Types\JudgeTaskType;
 use App\Entity\Contest;
+use App\Entity\JudgeTask;
 use App\Entity\Judging;
 use App\Entity\Problem;
 use App\Entity\Submission;
 use App\Entity\SubmissionSource;
 use App\Entity\Team;
+use App\Entity\Version;
 use App\Service\SubmissionService;
 use App\Tests\Unit\BaseTestCase;
 use Doctrine\ORM\EntityManagerInterface;
@@ -172,5 +175,53 @@ class SubmissionControllerTest extends BaseTestCase
 
             self::assertGreaterThan($before, $count(), 'verifying must log an event for the judging');
         });
+    }
+
+    public function testHighlightsCompilerVersionDifferencesOnJudging(): void
+    {
+        $em = $this->em();
+        $submission = $this->addSubmission();
+        /** @var Judging $judging1 */
+        $judging1 = $submission->getJudgings()->first();
+        /** @var JudgeTask $task1 */
+        $task1 = $em->getRepository(JudgeTask::class)->findOneBy(['jobid' => $judging1->getJudgingid()]);
+
+        $language = $submission->getLanguage()->setCompilerVersion('gcc 14.2.0');
+        $version1 = (new Version())->setLanguage($language)->setCompilerVersion('gcc 14.2.0');
+        $version2 = (new Version())->setLanguage($language)->setCompilerVersion('gcc 13.3.0');
+        $judging1->setValid(false);
+        $judging2 = (new Judging())
+            ->setContest($submission->getContest())
+            ->setSubmission($submission)
+            ->setOriginalJudging($judging1)
+            ->setValid(true);
+        $task1->setVersion($version1);
+
+        foreach ([$version1, $version2, $judging2] as $entity) {
+            $em->persist($entity);
+        }
+        $em->flush();
+
+        $task2 = (new JudgeTask())
+            ->setType(JudgeTaskType::JUDGING_RUN)
+            ->setPriority(JudgeTask::PRIORITY_DEFAULT)
+            ->setJobId($judging2->getJudgingid())
+            ->setSubmission($submission)
+            ->setVersion($version2)
+            ->setTestcaseId($task1->getTestcaseId())
+            ->setCompileConfig($task1->getCompileConfig())
+            ->setRunConfig($task1->getRunConfig())
+            ->setCompareConfig($task1->getCompareConfig());
+        $em->persist($task2);
+        $em->flush();
+
+        $this->verifyPageResponse('GET', static::$baseURL . '/' . $submission->getExternalid(), 200);
+        $text = $this->getCurrentCrawler()->text();
+        self::assertStringContainsString('Compiler version changes:', $text);
+        self::assertStringContainsString('gcc 13.3.0 → gcc 14.2.0', $text);
+        self::assertStringContainsString(
+            sprintf('used a different compiler version than the previous judging j%d:', $judging1->getJudgingid()),
+            $text
+        );
     }
 }

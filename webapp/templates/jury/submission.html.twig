@@ -195,6 +195,24 @@
         {% endfor %}
     {% endif %}
 
+    {% for type, diff in prev_judging_version_warnings %}
+        <div class="alert alert-warning">
+            <p>
+                Judging j{{ selectedJudging.judgingid }} used a different {{ type }} version than the previous judging
+                <a href="{{ path('jury_submission', {contestId: submission.contest.externalid, submitId: submission.externalid, jid: diff.prevJudgingId}) }}">j{{ diff.prevJudgingId }}</a>:
+            </p>
+            <p class="mb-1"><strong>j{{ diff.prevJudgingId }}:</strong></p>
+            {% for version in diff.prev %}
+                <pre class="output_text">{{ version }}</pre>
+            {% endfor %}
+            <hr />
+            <p class="mb-1"><strong>j{{ selectedJudging.judgingid }}:</strong></p>
+            {% for version in diff.current %}
+                <pre class="output_text{% if loop.last %} mb-0{% endif %}">{{ version }}</pre>
+            {% endfor %}
+        </div>
+    {% endfor %}
+
     <div class="card">
         <div class="card-header">
             <h1 style="display: inline;">
