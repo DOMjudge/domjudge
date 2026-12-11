@@ -2,6 +2,7 @@
 
 namespace App\Entity;
 
+use App\Utils\Utils;
 use Doctrine\ORM\Mapping as ORM;
 
 /**
@@ -138,7 +139,7 @@ class AuditLog
 
     public function setExtrainfo(?string $extrainfo): AuditLog
     {
-        $this->extrainfo = $extrainfo;
+        $this->extrainfo = $extrainfo !== null ? Utils::cutString($extrainfo, 254) : null;
         return $this;
     }
 
