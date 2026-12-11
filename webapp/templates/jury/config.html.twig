@@ -1,7 +1,13 @@
 {% extends "jury/base.html.twig" %}
+{% import "jury/jury_macros.twig" as macros %}
 {% form_theme form _self %}
 
 {% block title %}Configuration - {{ parent() }}{% endblock %}
+
+{% block extrahead %}
+    {{ parent() }}
+    {{ macros.select2_extrahead() }}
+{% endblock %}
 
 {% block config_key_value_widget %}
     <div class="input-group" id="{{ id }}">
