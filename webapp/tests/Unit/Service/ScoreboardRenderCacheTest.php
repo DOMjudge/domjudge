@@ -383,6 +383,43 @@ CHILD;
         self::assertSame([], glob($this->directory . '/scoreboard_tables/*.cache'));
     }
 
+    /** @param 'missing'|'transaction'|'obsolete' $reason */
+    #[DataProvider('unstampableRequests')]
+    public function testRememberDoesNotStoreUnstampableValues(string $reason): void
+    {
+        $this->makeUnstampable($reason);
+        $calls = 0;
+        $compute = static function () use (&$calls): array {
+            return [++$calls];
+        };
+        self::assertSame([1], $this->cache->remember('filters', [7], $compute));
+        self::assertSame([2], $this->cache->remember('filters', [7], $compute));
+    }
+
+    public function testRememberUsesRequestStampAndInvalidatesOnNewVersion(): void
+    {
+        $calls = 0;
+        $compute = static function () use (&$calls): array {
+            return [++$calls];
+        };
+        self::assertSame([1], $this->cache->remember('filters', [7], $compute));
+        self::assertSame([1], $this->cache->remember('filters', [7], $compute));
+        $this->cache->invalidate();
+        $this->beginRequest($this->cache);
+        self::assertSame([2], $this->cache->remember('filters', [7], $compute));
+    }
+
+    public function testVersionChangeDuringComputationPreventsRememberStorage(): void
+    {
+        $calls = 0;
+        $compute = function () use (&$calls): int {
+            $this->cache->invalidate();
+            return ++$calls;
+        };
+        self::assertSame(1, $this->cache->remember('filters', [7], $compute));
+        self::assertSame(2, $this->cache->remember('filters', [7], $compute));
+    }
+
     public function testUnmarkedAndSubrequestsDoNotReadVersion(): void
     {
         $pool = $this->createMock(CacheItemPoolInterface::class);
@@ -393,6 +430,7 @@ CHILD;
         $request->attributes->set('_scoreboard_cache', true);
         $cache->onKernelRequest(new RequestEvent($this->createStub(HttpKernelInterface::class), $request, HttpKernelInterface::SUB_REQUEST));
         self::assertSame('uncached', $this->table(static fn() => 'uncached', $cache));
+        self::assertSame('filters', $cache->remember('filters', [], static fn() => 'filters'));
     }
 
     public function testCaptureReadsVersionWithoutConsultingConfiguration(): void

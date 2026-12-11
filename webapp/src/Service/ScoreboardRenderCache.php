@@ -110,6 +110,31 @@ class ScoreboardRenderCache implements ResetInterface
         $this->transactionActive = $this->pending = false;
     }
 
+    /**
+     * @param array<mixed> $keyParts
+     * @param callable(): mixed $compute
+     * @phpstan-impure
+     */
+    public function remember(string $name, array $keyParts, callable $compute): mixed
+    {
+        if ($this->cacheFailed || $this->requestVersion === null || $this->transactionActive ||
+            !$this->isEnabled() || ($version = $this->getVersion()) === null) {
+            return $compute();
+        }
+        $key = 'value_' . hash('xxh128', serialize([$name, $keyParts]));
+        if (!$this->readCache($key, $entry)) {
+            return $compute();
+        }
+        if (is_array($entry) && ($entry['version'] ?? null) === $version && array_key_exists('value', $entry)) {
+            return $entry['value'];
+        }
+        $value = $compute();
+        if ($this->requestVersion === $this->getVersion()) {
+            $this->writeCache($key, ['version' => $this->requestVersion, 'value' => $value], $this->getTtl());
+        }
+        return $value;
+    }
+
     private function getTtl(): int
     {
         return (int)$this->config->get('scoreboard_cache_ttl');

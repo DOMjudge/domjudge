@@ -1077,62 +1077,67 @@ class ScoreboardService
      */
     public function getFilterValues(Contest $contest, bool $jury): array
     {
-        $filters = [
-            'affiliations' => [],
-            'countries'    => [],
-            'categories'   => [],
-        ];
         $showFlags        = $this->config->get('show_flags');
         $showAffiliations = $this->config->get('show_affiliations');
 
-        $queryBuilder = $this->em->createQueryBuilder()
-            ->from(TeamCategory::class, 'c')
-            ->select('c');
-        if (!$jury) {
-            $queryBuilder->andWhere('c.visible = 1');
-        }
+        return $this->renderCache->remember('filter_values', [
+            $contest->getCid(), $jury, $showFlags, $showAffiliations, $contest->isOpenToAllTeams(),
+        ], function () use ($contest, $jury, $showFlags, $showAffiliations): array {
+            $filters = [
+                'affiliations' => [],
+                'countries'    => [],
+                'categories'   => [],
+            ];
 
-        /** @var TeamCategory[] $categories */
-        $categories = $queryBuilder->getQuery()->getResult();
-        foreach ($categories as $category) {
-            $filters['categories'][$category->getExternalid()] = $category->getName();
-        }
-
-        // Show only affiliations / countries with visible teams.
-        if (empty($categories) || !$showAffiliations) {
-            $filters['affiliations'] = [];
-        } else {
             $queryBuilder = $this->em->createQueryBuilder()
-                ->from(TeamAffiliation::class, 'a')
-                ->select('a')
-                ->join('a.teams', 't')
-                ->join('t.categories', 'tc')
-                ->andWhere('tc.categoryid IN (:categories)')
-                ->setParameter('categories', $categories);
-            if (!$contest->isOpenToAllTeams()) {
-                $queryBuilder
-                    ->leftJoin('t.contests', 'c')
-                    ->join('t.categories', 'cat')
-                    ->leftJoin('cat.contests', 'cc')
-                    ->andWhere('c = :contest OR cc = :contest')
-                    ->setParameter('contest', $contest);
+                ->from(TeamCategory::class, 'c')
+                ->select('c');
+            if (!$jury) {
+                $queryBuilder->andWhere('c.visible = 1');
             }
 
-            /** @var TeamAffiliation[] $affiliations */
-            $affiliations = $queryBuilder->getQuery()->getResult();
-            foreach ($affiliations as $affiliation) {
-                $filters['affiliations'][$affiliation->getExternalid()] = $affiliation->getName();
-                if ($showFlags && $affiliation->getCountry() !== null) {
-                    $filters['countries'][] = $affiliation->getCountry();
+            /** @var TeamCategory[] $categories */
+            $categories = $queryBuilder->getQuery()->getResult();
+            foreach ($categories as $category) {
+                $filters['categories'][$category->getExternalid()] = $category->getName();
+            }
+
+            // Show only affiliations / countries with visible teams.
+            if (empty($categories) || !$showAffiliations) {
+                $filters['affiliations'] = [];
+            } else {
+                $queryBuilder = $this->em->createQueryBuilder()
+                    ->from(TeamAffiliation::class, 'a')
+                    ->select('a')
+                    ->join('a.teams', 't')
+                    ->join('t.categories', 'tc')
+                    ->andWhere('tc.categoryid IN (:categories)')
+                    ->setParameter('categories', $categories);
+                if (!$contest->isOpenToAllTeams()) {
+                    $queryBuilder
+                        ->leftJoin('t.contests', 'c')
+                        ->join('t.categories', 'cat')
+                        ->leftJoin('cat.contests', 'cc')
+                        ->andWhere('c = :contest OR cc = :contest')
+                        ->setParameter('contest', $contest);
+                }
+
+                /** @var TeamAffiliation[] $affiliations */
+                $affiliations = $queryBuilder->getQuery()->getResult();
+                foreach ($affiliations as $affiliation) {
+                    $filters['affiliations'][$affiliation->getExternalid()] = $affiliation->getName();
+                    if ($showFlags && $affiliation->getCountry() !== null) {
+                        $filters['countries'][] = $affiliation->getCountry();
+                    }
                 }
             }
-        }
 
-        $filters['countries'] = array_unique($filters['countries']);
-        sort($filters['countries']);
-        asort($filters['affiliations'], SORT_FLAG_CASE);
+            $filters['countries'] = array_unique($filters['countries']);
+            sort($filters['countries']);
+            asort($filters['affiliations'], SORT_FLAG_CASE);
 
-        return $filters;
+            return $filters;
+        });
     }
 
     /**
