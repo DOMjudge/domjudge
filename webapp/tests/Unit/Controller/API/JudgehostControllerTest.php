@@ -5,6 +5,7 @@ namespace App\Tests\Unit\Controller\API;
 use App\DataFixtures\Test\ExtraJudgehostFixture;
 use App\Entity\Judgehost;
 use App\Entity\JudgingRun;
+use App\Entity\Language;
 use App\Entity\Submission;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\Attributes\DataProvider;
@@ -216,6 +217,22 @@ class JudgehostControllerTest extends BaseTestCase
         ));
         static::assertCount(1, $matching);
         static::assertSame('2001:db8::20', $matching[0]['last_ip'] ?? null);
+    }
+
+    public function testTriggerVersionChecksEndpoint(): void
+    {
+        $this->registerJudgehost('version-check-host');
+
+        $em = static::getContainer()->get(EntityManagerInterface::class);
+        /** @var Language $cLang */
+        $cLang = $em->getRepository(Language::class)->findOneBy(['externalid' => 'c']);
+        $cLang->setAllowSubmit(true)->setAllowJudge(true)->setCompilerVersionCommand('gcc --version');
+        $em->flush();
+
+        $this->verifyApiJsonResponse('POST', '/judgehosts/check-versions', 403, 'demo');
+
+        $response = $this->verifyApiJsonResponse('POST', '/judgehosts/check-versions', 200, $this->apiUser);
+        static::assertGreaterThanOrEqual(1, $response['scheduled'] ?? 0);
     }
 
     /**

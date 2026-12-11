@@ -1817,6 +1817,28 @@ class JudgehostController extends AbstractFOSRestController
     }
 
     /**
+     * Schedule version check tasks on all available judgehosts for all enabled languages.
+     *
+     * @return array{scheduled: int}
+     */
+    #[IsGranted('ROLE_ADMIN')]
+    #[Rest\Post(path: '/check-versions')]
+    #[OA\Response(
+        response: 200,
+        description: 'Number of version check judge tasks scheduled.',
+        content: new OA\JsonContent(
+            properties: [
+                new OA\Property(property: 'scheduled', type: 'integer'),
+            ],
+            type: 'object'
+        )
+    )]
+    public function triggerVersionChecksAction(): array
+    {
+        return ['scheduled' => $this->dj->scheduleVersionChecks()];
+    }
+
+    /**
      * @return JudgehostFile[]
      */
     private function getSourceFiles(string $contestId, string $id): array
