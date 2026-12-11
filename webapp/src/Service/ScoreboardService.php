@@ -1163,6 +1163,7 @@ class ScoreboardService
         ?Scoreboard $scoreboard = null,
         bool $forceUnfrozen = false,
         ?callable $renderView = null,
+        ?int $myTeamId = null,
         array $tableContext = [],
     ): array {
         $data = [
@@ -1235,15 +1236,18 @@ class ScoreboardService
                     $contest,
                     $tableContext,
                     $scoreFilter,
-                    function () use ($renderView, $data, $tableContext, $contest, $scoreFilter): string {
+                    function (bool $holes) use ($renderView, $data, $tableContext, $contest, $scoreFilter, $myTeamId): string {
                         $scoreboard = $this->getScoreboard(contest: $contest, filter: $scoreFilter);
                         return $renderView('partials/scoreboard_table.html.twig', [
                             ...$data,
                             ...$tableContext,
                             'scoreboard' => $scoreboard,
                             'current_contest' => $contest,
+                            'scoreboardHoles' => $holes,
+                            'myTeamId' => $holes ? null : $myTeamId,
                         ]);
                     },
+                    $myTeamId,
                 );
                 $response?->headers->set('X-Scoreboard-Cache', $this->renderCache->getLastStatus());
             }

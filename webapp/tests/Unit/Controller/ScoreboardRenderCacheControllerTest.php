@@ -68,6 +68,27 @@ class ScoreboardRenderCacheControllerTest extends BaseTestCase
         self::assertSame('hit', $this->client->getResponse()->headers->get('X-Scoreboard-Cache'));
     }
 
+    public function testCacheHitFromAnotherTeamHighlightsOnlyTheViewer(): void
+    {
+        $this->loginTeam();
+        // Populate the shared table before checking both viewers' cache hits.
+        $this->client->request('GET', '/team/scoreboard');
+        self::assertSame('miss', $this->client->getResponse()->headers->get('X-Scoreboard-Cache'));
+        $this->client->request('GET', '/team/scoreboard');
+        self::assertResponseIsSuccessful();
+        self::assertSame('hit', $this->client->getResponse()->headers->get('X-Scoreboard-Cache'));
+        self::assertSelectorCount(1, 'tr.scorethisisme');
+        self::assertSelectorExists('tr.scorethisisme[data-team-id="nav-alpha"]');
+        self::assertSelectorNotExists('tr.scorethisisme[data-team-id="nav-beta"]');
+        $this->loginTeam('nav-beta-user');
+        $this->client->request('GET', '/team/scoreboard');
+        self::assertResponseIsSuccessful();
+        self::assertSame('hit', $this->client->getResponse()->headers->get('X-Scoreboard-Cache'));
+        self::assertSelectorCount(1, 'tr.scorethisisme');
+        self::assertSelectorExists('tr.scorethisisme[data-team-id="nav-beta"]');
+        self::assertSelectorNotExists('tr.scorethisisme[data-team-id="nav-alpha"]');
+    }
+
     public function testFilteredScoreboardBypassesSharedTable(): void
     {
         $this->client->request('GET', '/public?filter=1&countries[]=NLD');

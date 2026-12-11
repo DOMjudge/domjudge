@@ -10,14 +10,20 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\EventDispatcher\Attribute\AsEventListener;
 use Symfony\Component\HttpKernel\Event\RequestEvent;
 use Symfony\Contracts\Service\ResetInterface;
+use Twig\Attribute\AsTwigFunction;
+use Twig\Markup;
 
 /**
  * Shared scoreboard tables use request versions and post-commit invalidation.
  * TTL bounds freshness after unobserved database edits.
  * Single-flight rebuilds allow stale data up to MAX_STALE_SECONDS with bounded lock waits.
+ * Nonce-marked own-team holes preserve highlighting and indentation.
  */
 class ScoreboardRenderCache implements ResetInterface
 {
+    private const HOLE_START = "\u{E000}";
+    private const HOLE_SEP   = "\u{E001}";
+    private const HOLE_END   = "\u{E002}";
     private const VERSION_KEY = 'version';
     private const MAX_STALE_SECONDS = 30;
     private const LOCK_BUCKETS = 64;
@@ -32,6 +38,7 @@ class ScoreboardRenderCache implements ResetInterface
     private bool $pending = false;
     private bool $cacheFailed = false;
     private ?string $requestVersion = null;
+    private ?string $holeNonce = null;
     private ?string $lastStatus = null;
 
     public function __construct(
@@ -49,7 +56,7 @@ class ScoreboardRenderCache implements ResetInterface
     public function reset(): void
     {
         $this->transactionActive = $this->pending = $this->cacheFailed = false;
-        $this->lastStatus = $this->requestVersion = null;
+        $this->holeNonce = $this->lastStatus = $this->requestVersion = null;
     }
 
     #[AsEventListener(priority: 31)]
@@ -138,9 +145,10 @@ class ScoreboardRenderCache implements ResetInterface
 
     /**
      * @param array<string, mixed> $variant
-     * @param callable(): string $render
+     * @param callable(bool): string $render
+     * @return string
      */
-    public function getTable(Contest $contest, array $variant, ?Filter $filter, callable $render): string
+    public function getTable(Contest $contest, array $variant, ?Filter $filter, callable $render, ?int $myTeamId): string
     {
         if ($this->cacheFailed || $this->requestVersion === null || $this->transactionActive || !$this->isEnabled() ||
             ($filter !== null && ($filter->affiliations || $filter->countries || $filter->categories || $filter->teams)) ||
@@ -166,7 +174,7 @@ class ScoreboardRenderCache implements ResetInterface
             return $this->renderUncached($render);
         }
         if ($entry !== null && $this->isFresh($entry, $version)) {
-            return $this->serveEntry($entry, 'hit');
+            return $this->serveEntry($entry, $myTeamId, 'hit') ?? $this->renderUncached($render);
         }
         if ($this->requestVersion !== $version) {
             return $this->renderUncached($render);
@@ -183,7 +191,10 @@ class ScoreboardRenderCache implements ResetInterface
                     break;
                 }
                 if (!$locked && $this->canServeStale($entry)) {
-                    return $this->serveEntry($entry, 'stale');
+                    if (($served = $this->serveEntry($entry, $myTeamId, 'stale')) !== null) {
+                        return $served;
+                    }
+                    break;
                 }
                 $deadline = hrtime(true) + $this->lockWaitNanoseconds;
                 while ($locked === false && hrtime(true) < $deadline) {
@@ -199,22 +210,31 @@ class ScoreboardRenderCache implements ResetInterface
                 }
                 if (!$locked) {
                     if ($this->canServeStale($entry)) {
-                        return $this->serveEntry($entry, 'stale');
+                        if (($served = $this->serveEntry($entry, $myTeamId, 'stale')) !== null) {
+                            return $served;
+                        }
+                        break;
                     }
                     break;
                 }
                 if ($entry !== null && $this->isFresh($entry, $version)) {
-                    return $this->serveEntry($entry, 'wait');
+                    if (($served = $this->serveEntry($entry, $myTeamId, 'wait')) !== null) {
+                        return $served;
+                    }
+                    break;
                 }
                 if ($this->requestVersion !== $version) {
                     break;
                 }
                 $entry = $this->renderEntry($render, $this->requestVersion);
-                if ($this->freezeFlags($contest) !== $freezeFlags) {
+                if ($entry === null || $this->freezeFlags($contest) !== $freezeFlags) {
                     break;
                 }
                 $stored = $this->requestVersion === $this->getVersion() && $this->storeEntry($key, $entry);
-                return $this->serveEntry($entry, $stored ? 'miss' : 'bypass');
+                if (($served = $this->serveEntry($entry, $myTeamId, $stored ? 'miss' : 'bypass')) !== null) {
+                    return $served;
+                }
+                break;
             } while (false);
         } finally {
             if ($locked === true) {
@@ -237,34 +257,115 @@ class ScoreboardRenderCache implements ResetInterface
         return $entry !== null && microtime(true) - $entry['time'] < self::MAX_STALE_SECONDS;
     }
 
-    /** @param array{html: string} $entry */
-    private function serveEntry(array $entry, string $status): string
+    /**
+     * @param array{html: string, holes: array<mixed>} $entry
+     * @return string|null
+     */
+    private function serveEntry(array $entry, ?int $myTeamId, string $status): ?string
     {
+        $holes = $myTeamId === null ? [] : ($entry['holes'][$myTeamId] ?? []);
+        if (!is_array($holes) || !array_is_list($holes)) {
+            $this->logFailure('Invalid scoreboard holes.');
+            return null;
+        }
+        $position = 0;
+        $validatedHoles = [];
+        foreach ($holes as $hole) {
+            if (!is_array($hole) || !array_is_list($hole) || count($hole) !== 3 ||
+                !is_int($hole[0]) || !is_int($hole[1]) || !is_string($hole[2]) ||
+                $hole[0] < $position || $hole[1] < 0 || $hole[0] + $hole[1] > strlen($entry['html'])) {
+                $this->logFailure('Invalid scoreboard holes.');
+                return null;
+            }
+            $position = $hole[0] + $hole[1];
+            $validatedHoles[] = [$hole[0], $hole[1], $hole[2]];
+        }
         $this->lastStatus = $status;
-        return $entry['html'];
+        $html = $entry['html'];
+        foreach (array_reverse($validatedHoles) as [$offset, $length, $replacement]) {
+            $html = substr_replace($html, $replacement, $offset, $length);
+        }
+        return $html;
     }
 
     /**
-     * @param callable(): string $render
+     * Emit a nonce-marked hole during cached rendering, or select the viewer's variant directly.
+     * Both variants are raw HTML; callers must escape any untrusted values.
+     */
+    #[AsTwigFunction('scoreboardHole', isSafe: ['html'])]
+    public function hole(?int $teamId, ?int $myTeamId, bool $holes, string $normal, string $ownTeam): Markup
+    {
+        if ($holes && $this->holeNonce !== null && $teamId !== null) {
+            return new Markup(self::HOLE_START . $this->holeNonce . ':' . $teamId . self::HOLE_SEP .
+                base64_encode($normal) . self::HOLE_SEP . base64_encode($ownTeam) . self::HOLE_END, 'UTF-8');
+        }
+        return new Markup($teamId !== null && $teamId === $myTeamId ? $ownTeam : $normal, 'UTF-8');
+    }
+
+    /**
+     * @param callable(bool): string $render
+     * @return string
      */
     private function renderUncached(callable $render): string
     {
         $this->lastStatus = 'bypass';
-        return $render();
+        return $render(false);
     }
 
     /**
-     * @param callable(): string $render
+     * @param callable(bool): string $render
      * @phpstan-impure
-     * @return array{version: string, time: float, html: string}
+     * @return array{version: string, time: float, html: string, holes: array<int, list<array{int, int, string}>>}|null
      */
-    private function renderEntry(callable $render, string $version): array
+    private function renderEntry(callable $render, string $version): ?array
     {
-        $rendered = $render();
-        return ['version' => $version, 'time' => microtime(true), 'html' => $rendered];
+        $nonce = bin2hex(random_bytes(16));
+        $previousNonce = $this->holeNonce;
+        $this->holeNonce = $nonce;
+        try {
+            $rendered = $render(true);
+        } finally {
+            $this->holeNonce = $previousNonce;
+        }
+        return $this->parse($rendered, $version, $nonce);
     }
 
-    /** @param array{version: string, time: float|int, html: string} $entry */
+    /**
+     * @return array{version: string, time: float, html: string, holes: array<int, list<array{int, int, string}>>}|null
+     */
+    private function parse(string $rendered, string $version, string $nonce): ?array
+    {
+        $html = '';
+        $holes = [];
+        $offset = 0;
+        $prefix = self::HOLE_START . $nonce . ':';
+        while (($start = strpos($rendered, $prefix, $offset)) !== false) {
+            $end = strpos($rendered, self::HOLE_END, $start);
+            if ($end === false) {
+                return null;
+            }
+            $inner = substr($rendered, $start + strlen($prefix), $end - $start - strlen($prefix));
+            $parts = explode(self::HOLE_SEP, $inner);
+            if (count($parts) !== 3 || !ctype_digit($parts[0])) {
+                return null;
+            }
+            $normal = base64_decode($parts[1], true);
+            $ownTeam = base64_decode($parts[2], true);
+            if ($normal === false || $ownTeam === false) {
+                return null;
+            }
+            $html .= substr($rendered, $offset, $start - $offset);
+            if ($normal !== $ownTeam) {
+                $holes[(int)$parts[0]][] = [strlen($html), strlen($normal), $ownTeam];
+            }
+            $html .= $normal;
+            $offset = $end + strlen(self::HOLE_END);
+        }
+        $html .= substr($rendered, $offset);
+        return ['version' => $version, 'time' => microtime(true), 'html' => $html, 'holes' => $holes];
+    }
+
+    /** @param array{version: string, time: float|int, html: string, holes: array<int, list<array{int, int, string}>>} $entry */
     private function storeEntry(string $key, array $entry): bool
     {
         $temporary = null;
@@ -292,7 +393,7 @@ class ScoreboardRenderCache implements ResetInterface
 
     /**
      * @phpstan-impure
-     * @return array{version: string, time: float|int, html: string}|false|null
+     * @return array{version: string, time: float|int, html: string, holes: array<mixed>}|false|null
      */
     private function load(string $key): array|false|null
     {
@@ -308,7 +409,7 @@ class ScoreboardRenderCache implements ResetInterface
             $entry = json_decode($contents, true, 512, JSON_THROW_ON_ERROR);
             if (!is_array($entry) || !is_string($entry['version'] ?? null) ||
                 (!is_float($entry['time'] ?? null) && !is_int($entry['time'] ?? null)) ||
-                !is_string($entry['html'] ?? null)) {
+                !is_string($entry['html'] ?? null) || !is_array($entry['holes'] ?? null)) {
                 throw new \RuntimeException('Invalid scoreboard table.');
             }
             return $entry;

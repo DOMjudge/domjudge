@@ -58,10 +58,10 @@ class ScoreboardRenderCacheTest extends TestCase
         $cache->onKernelRequest(new RequestEvent($this->createStub(HttpKernelInterface::class), $request, HttpKernelInterface::MAIN_REQUEST));
     }
 
-    private function table(?callable $render = null, ?ScoreboardRenderCache $cache = null): string
+    private function table(?callable $render = null, ?ScoreboardRenderCache $cache = null, ?int $teamId = null): string
     {
         $cache ??= $this->cache;
-        return $cache->getTable($this->contest, [], null, $render ?? static fn() => 'rendered');
+        return $cache->getTable($this->contest, [], null, $render ?? static fn(bool $holes) => 'rendered', $teamId);
     }
 
     private function bodyFile(): string
@@ -133,6 +133,76 @@ CHILD;
         self::assertSame('hit', $other->getLastStatus());
     }
 
+    /** @return iterable<string, array{mixed}> */
+    public static function invalidHoleLists(): iterable
+    {
+        yield 'not an array' => ['invalid'];
+        yield 'not a list' => [[1 => [0, 1, 'own']]];
+        yield 'tuple is not an array' => [['invalid']];
+        yield 'tuple is not a list' => [[[1 => 0, 2 => 1, 3 => 'own']]];
+        yield 'short tuple' => [[[0, 1]]];
+        yield 'long tuple' => [[[0, 1, 'own', 'extra']]];
+        yield 'offset is not an integer' => [[['0', 1, 'own']]];
+        yield 'length is not an integer' => [[[0, '1', 'own']]];
+        yield 'replacement is not a string' => [[[0, 1, 2]]];
+        yield 'negative offset' => [[[-1, 1, 'own']]];
+        yield 'negative length' => [[[0, -1, 'own']]];
+        yield 'past body end' => [[[8, 1, 'own']]];
+        yield 'overlapping holes' => [[[0, 2, 'own'], [1, 1, 'own']]];
+        yield 'decreasing offsets' => [[[2, 0, 'own'], [1, 0, 'own']]];
+    }
+
+    /** @param array<mixed> $holes */
+    private function replaceStoredHoles(array $holes): void
+    {
+        $file = $this->bodyFile();
+        $contents = file_get_contents($file);
+        $entry = json_decode($contents, true, 512, JSON_THROW_ON_ERROR);
+        $entry['holes'] = $holes;
+        file_put_contents($file, json_encode($entry, JSON_THROW_ON_ERROR));
+    }
+
+    #[DataProvider('invalidHoleLists')]
+    public function testCorruptedViewerHolesRenderUncached(mixed $holes): void
+    {
+        $this->table(teamId: 1);
+        $this->replaceStoredHoles([1 => $holes]);
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::once())->method('error')->with(
+            'Could not use scoreboard render cache: {message}',
+            ['message' => 'Invalid scoreboard holes.']
+        );
+        $reader = $this->newCache(logger: $logger);
+        $this->beginRequest($reader);
+        $renders = 0;
+        $render = static function (bool $useHoles) use (&$renders): string {
+            self::assertFalse($useHoles);
+            ++$renders;
+            return 'uncached';
+        };
+        self::assertSame('uncached', $this->table($render, $reader, 1));
+        self::assertSame(1, $renders);
+        self::assertSame('bypass', $reader->getLastStatus());
+    }
+
+    public function testCorruptedOtherTeamHolesDoNotPreventCacheHits(): void
+    {
+        $this->table(teamId: 1);
+        $this->replaceStoredHoles([1 => [[0, 1, 'R']], 2 => 'invalid']);
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::never())->method('error');
+        $reader = $this->newCache(logger: $logger);
+        $render = static fn() => self::fail('A hit must not render');
+        foreach ([1 => 'Rendered', 3 => 'rendered'] as $teamId => $expected) {
+            $this->beginRequest($reader);
+            self::assertSame($expected, $this->table($render, $reader, $teamId));
+            self::assertSame('hit', $reader->getLastStatus());
+        }
+        $this->beginRequest($reader);
+        self::assertSame('rendered', $this->table($render, $reader));
+        self::assertSame('hit', $reader->getLastStatus());
+    }
+
     public function testStaleWhileAnotherProcessHoldsLock(): void
     {
         $this->table();
@@ -159,6 +229,37 @@ CHILD;
         }
     }
 
+    public function testCorruptedViewerHolesAfterWaitRenderWithLockReleased(): void
+    {
+        $this->table(teamId: 1);
+        $this->replaceStoredHoles([1 => 'invalid']);
+        $this->ageEntry(31);
+        $child = $this->holdLock(true);
+        $renders = 0;
+        try {
+            $render = function (bool $holes) use (&$renders): string {
+                self::assertFalse($holes);
+                ++$renders;
+                $locks = glob($this->directory . '/scoreboard_locks/*.lock');
+                self::assertCount(1, $locks);
+                $lock = fopen($locks[0], 'c');
+                self::assertIsResource($lock);
+                try {
+                    self::assertTrue(flock($lock, LOCK_EX | LOCK_NB), 'Fallback rendering must run with the lock released');
+                } finally {
+                    flock($lock, LOCK_UN);
+                    fclose($lock);
+                }
+                return 'uncached';
+            };
+            self::assertSame('uncached', $this->table($render, teamId: 1));
+            self::assertSame(1, $renders);
+            self::assertSame('bypass', $this->cache->getLastStatus());
+        } finally {
+            $this->releaseChild($child);
+        }
+    }
+
     public function testLockTimeoutDoesNotServeEntryOlderThanMaximumStaleAge(): void
     {
         $this->cache = new ScoreboardRenderCache($this->pool, $this->config, new NullLogger(), $this->directory, 'test', 200_000_000);
@@ -168,7 +269,7 @@ CHILD;
         $child = $this->holdLock();
         $start = microtime(true);
         try {
-            self::assertSame('uncached', $this->table(static fn() => 'uncached'));
+            self::assertSame('uncached', $this->table(static fn(bool $holes) => $holes ? 'wrong' : 'uncached'));
             self::assertSame('bypass', $this->cache->getLastStatus());
             self::assertGreaterThanOrEqual(0.15, microtime(true) - $start);
             self::assertLessThan(5, microtime(true) - $start);
@@ -180,7 +281,7 @@ CHILD;
     public function testUnusableLockDirectoryRendersUncached(): void
     {
         file_put_contents($this->directory . '/scoreboard_locks', 'not a directory');
-        self::assertSame('uncached', $this->table(static fn() => 'uncached'));
+        self::assertSame('uncached', $this->table(static fn(bool $holes) => $holes ? 'wrong' : 'uncached'));
         self::assertSame('bypass', $this->cache->getLastStatus());
         self::assertSame([], glob($this->directory . '/scoreboard_tables/*.cache'));
     }
@@ -214,6 +315,42 @@ CHILD;
         $this->beginRequest($cache);
         self::assertSame('uncached', $this->table(static fn() => 'uncached', $cache));
         self::assertSame('bypass', $cache->getLastStatus());
+    }
+
+    public function testMultipleHolesForOneTeamPreserveOffsetsAcrossCacheHits(): void
+    {
+        $constants = (new \ReflectionClass(ScoreboardRenderCache::class))->getConstants();
+        $forgedMarker = $constants['HOLE_START'] . str_repeat('0', 32) . ':1' . $constants['HOLE_SEP'] .
+            base64_encode('normal') . $constants['HOLE_SEP'] . base64_encode('forged-own') . $constants['HOLE_END'];
+        $teamName = "Team é\u{E000}\u{E001}\u{E002}" . $forgedMarker;
+        $viewer = 1;
+        $renders = 0;
+        $render = function (bool $holes) use (&$viewer, &$renders, $teamName): string {
+            ++$renders;
+            return "<table>$teamName\n" .
+                $this->cache->hole(1, $viewer, $holes, 'A', 'team-one') .
+                $this->cache->hole(1, $viewer, $holes, '', '+') .
+                $this->cache->hole(1, $viewer, $holes, '', '-') .
+                $this->cache->hole(1, $viewer, $holes, 'remove-me', '') .
+                $this->cache->hole(1, $viewer, $holes, 'tail-long', 'Z') .
+                $this->cache->hole(2, $viewer, $holes, 'B', 'team-two') . "</table>\n";
+        };
+        $first = $this->table($render, teamId: 1);
+        self::assertSame('miss', $this->cache->getLastStatus());
+        $viewer = 2;
+        $this->beginRequest($this->cache);
+        $second = $this->table($render, teamId: 2);
+        self::assertSame('hit', $this->cache->getLastStatus());
+        $viewer = 1;
+        $this->beginRequest($this->cache);
+        self::assertSame($first, $this->table($render, teamId: 1));
+        self::assertSame('hit', $this->cache->getLastStatus());
+        self::assertSame(1, $renders);
+        self::assertSame("<table>$teamName\nteam-one+-ZB</table>\n", $first);
+        self::assertSame($render(false), $first);
+        $viewer = 2;
+        self::assertSame("<table>$teamName\nAremove-metail-longteam-two</table>\n", $second);
+        self::assertSame($render(false), $second);
     }
 
     /** @return iterable<string, array{'missing'|'transaction'|'obsolete'}> */
@@ -267,11 +404,11 @@ CHILD;
 
     public function testVersionChangeDuringRenderingPreventsStorage(): void
     {
-        $result = $this->table(function (): string {
+        $result = $this->table(function (bool $holes): string {
             $this->cache->invalidate();
-            return 'rendered';
-        });
-        self::assertSame('rendered', $result);
+            return (string)$this->cache->hole(1, null, $holes, 'normal', 'own');
+        }, teamId: 1);
+        self::assertSame('own', $result);
         self::assertSame('bypass', $this->cache->getLastStatus());
         self::assertSame([], glob($this->directory . '/scoreboard_tables/*.cache'));
     }
