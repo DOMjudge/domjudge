@@ -45,6 +45,51 @@ class ScoreboardRenderCacheTest extends TestCase
         (new Filesystem())->remove($this->directory);
     }
 
+    /** @return iterable<string, array{string, string}> */
+    public static function whitespaceCases(): iterable
+    {
+        yield 'newline runs' => ["<td> \n \t First \r\n Second \n </td>", "<td>\nFirst\nSecond\n</td>"];
+        yield 'form feed' => ["<td> \f\n\f text</td>", "<td>\ntext</td>"];
+        yield 'vertical tab' => ["<td> \v \n \v text</td>", "<td> \v\n\v text</td>"];
+        yield 'spaces only' => ['<td>  First   Second  </td>', '<td>  First   Second  </td>'];
+        yield 'attributes' => ["<td title=\"First \n  > Second\" data-name='A\n B'> \n X</td>",
+            "<td title=\"First \n  > Second\" data-name='A\n B'>\nX</td>"];
+        yield 'comment' => ["<!-- A\n  B --> \n X", "<!-- A\n  B -->\nX"];
+        foreach (['script', 'style', 'pre', 'textarea'] as $tag) {
+            yield $tag => ["<$tag title=\"A\n B\"> \n  X \n </$tag> \n Y", "<$tag title=\"A\n B\"> \n  X \n </$tag>\nY"];
+        }
+    }
+
+    #[DataProvider('whitespaceCases')]
+    public function testCollapseWhitespace(string $input, string $expected): void
+    {
+        self::assertSame($expected, ScoreboardRenderCache::collapseWhitespace($input));
+        self::assertSame($expected, ScoreboardRenderCache::collapseWhitespace($expected));
+    }
+
+    public function testCollapsedTableHolesMatchBypassAndPreserveAttributes(): void
+    {
+        $viewer = 1;
+        $render = function (bool $holes) use (&$viewer): string {
+            return "prefix \n  <table class=\"scoreboard main-scoreboard\"> \n  <tr class=\"" .
+                $this->cache->hole(1, $viewer, $holes, "normal\n class", "own\n class") .
+                "\"> \n  <td> text \n  here </td></tr> \n </table> \n  suffix";
+        };
+        $parts = $this->cache->getTable($this->contest, [], null, $render, 1);
+        self::assertCount(1, $parts['holes']);
+        self::assertSame("own\n class", $parts['holes'][0][2]);
+        $miss = $this->cache->assembleTable($parts);
+        self::assertStringContainsString("prefix \n  ", $miss);
+        self::assertStringEndsWith(" \n  suffix", $miss);
+        self::assertStringContainsString("<td> text\nhere </td>", $miss);
+        $this->beginRequest($this->cache);
+        self::assertSame($miss, $this->table($render, teamId: 1));
+        self::assertSame('hit', $this->cache->getLastStatus());
+        $this->cache->transactionStarted();
+        self::assertSame($miss, $this->table($render, teamId: 1));
+        self::assertSame('bypass', $this->cache->getLastStatus());
+    }
+
     private function newCache(?CacheItemPoolInterface $pool = null, ?LoggerInterface $logger = null): ScoreboardRenderCache
     {
         return new ScoreboardRenderCache($pool ?? $this->pool, $this->config, $logger ?? new NullLogger(), $this->directory, 'test');

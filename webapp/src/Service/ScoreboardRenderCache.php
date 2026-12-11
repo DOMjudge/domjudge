@@ -17,7 +17,7 @@ use Twig\Markup;
  * Shared scoreboard tables use request versions and post-commit invalidation.
  * TTL bounds freshness after unobserved database edits.
  * Single-flight rebuilds allow stale data up to MAX_STALE_SECONDS with bounded lock waits.
- * Nonce-marked own-team holes preserve highlighting and indentation.
+ * Nonce-marked own-team holes preserve highlighting.
  */
 class ScoreboardRenderCache implements ResetInterface
 {
@@ -312,6 +312,8 @@ class ScoreboardRenderCache implements ResetInterface
     /**
      * Emit a nonce-marked hole during cached rendering, or select the viewer's variant directly.
      * Both variants are raw HTML; callers must escape any untrusted values.
+     * Place holes inside tag attribute values to keep cached and uncached output
+     * byte-identical after whitespace collapsing.
      */
     #[AsTwigFunction('scoreboardHole', isSafe: ['html'])]
     public function hole(?int $teamId, ?int $myTeamId, bool $holes, string $normal, string $ownTeam): Markup
@@ -323,6 +325,30 @@ class ScoreboardRenderCache implements ResetInterface
         return new Markup($teamId !== null && $teamId === $myTeamId ? $ownTeam : $normal, 'UTF-8');
     }
 
+    public static function collapseWhitespace(string $html): string
+    {
+        return preg_replace(<<<'REGEX'
+~(?:
+    <!-- .*? -->
+    | <(script|style|pre|textarea)\b (?:[^"'<>]++|"[^"]*"|'[^']*')* > .*? </\1\s*>
+    | < (?:[^"'<>]++|"[^"]*"|'[^']*')* >
+)(*SKIP)(*F)
+| [\t \f]*+ [\r\n] [\t \f\r\n]*+
+~isx
+REGEX, "\n", $html) ?? $html;
+    }
+
+    private static function collapseTableWhitespace(string $html): string
+    {
+        $start = strpos($html, '<table class="scoreboard main-scoreboard');
+        $end = $start === false ? false : strpos($html, '</table>', $start);
+        if ($start === false || $end === false) {
+            return $html;
+        }
+        $length = $end + strlen('</table>') - $start;
+        return substr_replace($html, self::collapseWhitespace(substr($html, $start, $length)), $start, $length);
+    }
+
     /**
      * @param callable(bool): string $render
      * @return array{body: string, holes: list<array{int, int, string}>}
@@ -330,7 +356,7 @@ class ScoreboardRenderCache implements ResetInterface
     private function renderUncached(callable $render): array
     {
         $this->lastStatus = 'bypass';
-        return ['body' => $render(false), 'holes' => []];
+        return ['body' => self::collapseTableWhitespace($render(false)), 'holes' => []];
     }
 
     /**
@@ -344,7 +370,7 @@ class ScoreboardRenderCache implements ResetInterface
         $previousNonce = $this->holeNonce;
         $this->holeNonce = $nonce;
         try {
-            $rendered = $render(true);
+            $rendered = self::collapseTableWhitespace($render(true));
         } finally {
             $this->holeNonce = $previousNonce;
         }

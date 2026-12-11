@@ -9,6 +9,7 @@ use App\Entity\User;
 use App\Service\ScoreboardRenderCache;
 use App\Tests\Unit\BaseTestCase;
 use Doctrine\ORM\EntityManagerInterface;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\Filesystem\Filesystem;
 
 class ScoreboardRenderCacheControllerTest extends BaseTestCase
@@ -89,11 +90,73 @@ class ScoreboardRenderCacheControllerTest extends BaseTestCase
         self::assertSelectorNotExists('tr.scorethisisme[data-team-id="nav-alpha"]');
     }
 
+    /** @return iterable<string, array{string, bool}> */
+    public static function normalizedRoutes(): iterable
+    {
+        foreach (['/public', '/public/scoreboard', '/team/scoreboard'] as $path) {
+            yield $path => [$path, false];
+            yield $path . ' ajax' => [$path, true];
+        }
+        yield 'public static' => ['/public?static=1', false];
+    }
+
+    #[DataProvider('normalizedRoutes')]
+    public function testCollapsedTablesMatchWithCacheDisabled(string $path, bool $ajax): void
+    {
+        $this->loginTeam();
+        $server = $ajax ? ['HTTP_X_REQUESTED_WITH' => 'XMLHttpRequest'] : [];
+        $this->client->request('GET', $path, server: $server);
+        self::assertResponseIsSuccessful();
+        self::assertSame('miss', $this->client->getResponse()->headers->get('X-Scoreboard-Cache'));
+        $miss = $this->tableHtml();
+        self::assertSame($miss, ScoreboardRenderCache::collapseWhitespace($miss));
+        $this->client->request('GET', $path, server: $server);
+        self::assertSame('hit', $this->client->getResponse()->headers->get('X-Scoreboard-Cache'));
+        self::assertSame($miss, $this->tableHtml());
+        $this->withChangedConfiguration('scoreboard_cache_ttl', 0, function () use ($path, $server, $miss): void {
+            $this->client->request('GET', $path, server: $server);
+            self::assertResponseIsSuccessful();
+            self::assertSame('bypass', $this->client->getResponse()->headers->get('X-Scoreboard-Cache'));
+            self::assertSame($miss, $this->tableHtml());
+        });
+        $this->loginTeam('nav-beta-user');
+        $this->client->request('GET', $path, server: $server);
+        self::assertSame('hit', $this->client->getResponse()->headers->get('X-Scoreboard-Cache'));
+        $other = $this->tableHtml();
+        self::assertSame($this->withoutHighlight($miss), $this->withoutHighlight($other));
+        if (str_starts_with($path, '/team/')) {
+            self::assertSelectorCount(1, 'tr.scorethisisme');
+            self::assertSelectorExists('tr.scorethisisme[data-team-id="nav-beta"]');
+        }
+        $this->withChangedConfiguration('scoreboard_cache_ttl', 0, function () use ($path, $server, $other): void {
+            $this->client->request('GET', $path, server: $server);
+            self::assertSame($other, $this->tableHtml());
+        });
+    }
+
+    private function tableHtml(): string
+    {
+        self::assertSame(1, preg_match('/<table class="scoreboard main-scoreboard\b.*?<\/table>/s',
+            $this->client->getResponse()->getContent(), $matches));
+        return $matches[0];
+    }
+
+    private function withoutHighlight(string $html): string
+    {
+        return str_replace([' scorethisisme', 'scorethisisme', 'cl_FFFF99', 'cl_FFFFFF'], ['', '', 'cl_CATEGORY', 'cl_CATEGORY'], $html);
+    }
+
     public function testFilteredScoreboardBypassesSharedTable(): void
     {
         $this->client->request('GET', '/public?filter=1&countries[]=NLD');
         self::assertResponseIsSuccessful();
         self::assertSame('bypass', $this->client->getResponse()->headers->get('X-Scoreboard-Cache'));
+        $bypass = $this->tableHtml();
+        self::assertSame($bypass, ScoreboardRenderCache::collapseWhitespace($bypass));
+        $this->withChangedConfiguration('scoreboard_cache_ttl', 0, function () use ($bypass): void {
+            $this->client->request('GET', '/public?filter=1&countries[]=NLD');
+            self::assertSame($bypass, $this->tableHtml());
+        });
     }
 
     public function testPublicScoreboardAliasCapturesRequestVersion(): void

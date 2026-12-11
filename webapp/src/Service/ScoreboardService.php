@@ -1192,7 +1192,7 @@ class ScoreboardService
                 $scoreFilter = null;
             }
             $useRenderCache = $renderView !== null && $scoreboard === null && !$jury && !$forceUnfrozen
-                && $this->renderCache->isEnabled() && $contest->getFreezeData()->started();
+                && $contest->getFreezeData()->started();
             if ($scoreboard === null && !$useRenderCache) {
                 $scoreboard = $this->getScoreboard(
                     contest: $contest,

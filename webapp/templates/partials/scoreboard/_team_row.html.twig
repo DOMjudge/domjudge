@@ -21,8 +21,7 @@
     {% set classes = classes | merge(['scorethisisme']) %}
     {% set color = '#FFFF99' %}
 {% else %}
-{# The original own-team branch emits different indentation. This hole keeps cached output byte-identical to uncached rendering. #}
-{{ scoreboardHole(score.team.teamid, myTeamId|default(null), scoreboardHoles|default(false), '    ', '        ') }}{% set color = score.team.backgroundColorCategory.color|default(null) %}
+    {% set color = score.team.backgroundColorCategory.color|default(null) %}
 {% endif %}
 
 {% for category in score.team.cssClassCategories %}
@@ -31,8 +30,7 @@
 
 {# Derive colorClass #}
 {% if color is null %}
-{# The original default-colour branch emits four more spaces than the own-team colour branch. #}
-{{ scoreboardHole(score.team.teamid, myTeamId|default(null), scoreboardHoles|default(false), '    ', '') }}{% set color = "#FFFFFF" %}
+    {% set color = "#FFFFFF" %}
     {% set colorClass = "_FFFFFF" %}
 {% else %}
     {% set colorClass = color | replace({"#": "_"}) %}
