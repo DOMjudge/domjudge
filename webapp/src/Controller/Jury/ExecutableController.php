@@ -343,14 +343,15 @@ class ExecutableController extends BaseController
         $uploadForm = $formFactory->createNamedBuilder('executable_upload', data: $data)
             ->add('archive', FileType::class, [
                 'required' => true,
+                'label' => false,
                 'attr' => [
                     'accept' => 'application/zip',
+                    'class' => 'zip-picker',
+                    'aria-label' => 'Choose ZIP file to replace executable',
+                    'onchange' => 'if (this.files.length) this.form.requestSubmit()',
                 ],
-                'label' => 'Replace executable with new ZIP'
             ])
-            ->add('upload', SubmitType::class, ['label' => 'Replace'])
             ->getForm();
-
         $uploadForm->handleRequest($request);
 
         if ($this->isGranted('ROLE_ADMIN') && $uploadForm->isSubmitted() && $uploadForm->isValid()) {

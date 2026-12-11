@@ -144,12 +144,27 @@
     {{ form_end(form) }}
 
     {% if is_granted('ROLE_ADMIN') %}
-        <hr>
-        <i>or</i>
-
         <div class="row">
             <div class="col-lg-4">
-                {{ form(uploadForm, { 'id': 'execUploadForm'}) }}
+                {{ form_start(uploadForm) }}
+                <div id="execUploadForm">
+                    <div class="mb-3">
+                        <label class="btn btn-primary position-relative d-inline-flex align-items-center gap-2 mb-0">
+                            <i class="fa-solid fa-file-zipper" aria-hidden="true"></i>
+                            <span>Replace with ZIP</span>
+
+                            {{ form_widget(uploadForm.archive, {
+                                attr: {
+                                    'aria-label': 'Choose ZIP file to replace executable',
+                                    'onchange': 'if (this.files.length) this.form.requestSubmit()',
+                                    'class': 'file-button'
+                                }
+                            }) }}
+                        </label>
+                    </div>
+                    {{ form_rest(uploadForm) }}
+                </div>
+                {{ form_end(uploadForm) }}
             </div>
         </div>
     {% endif %}

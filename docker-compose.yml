@@ -27,6 +27,7 @@ services:
       - /sys/fs/cgroup:/sys/fs/cgroup
       - .:${PWD}:cached
       - /chroot
+      # - /tmp/chroot2:/chroot
     ports:
       - 12345:80
     privileged: true
