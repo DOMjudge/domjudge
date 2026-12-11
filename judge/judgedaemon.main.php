@@ -735,6 +735,44 @@ class JudgeDaemon
     /**
      * @param JudgeTask[] $row
      */
+    private function handleConfigCheckTask(array $row, string $workdirpath): void
+    {
+        $this->maybeCleanupJudging();
+
+        $workdir = "$workdirpath/config_check";
+        if (!$this->runCommandSafe(['mkdir', '-p', $workdir])) {
+            error("Could not create '$workdir'");
+        }
+        chmod($workdir, 0755);
+
+        logmsg(LOG_INFO, "  🔒 Executing chroot script: '" . self::CHROOT_SCRIPT . " start'");
+        if (!$this->runCommandSafe([LIBJUDGEDIR . '/' . self::CHROOT_SCRIPT, 'start'], $retval, cwd: $workdir)) {
+            logmsg(LOG_ERR, "chroot script exited with exitcode $retval");
+            $this->disable('judgehost', 'hostname', $this->myhost, "chroot script exited with exitcode $retval on $this->myhost");
+            return;
+        }
+        $this->lastWorkdir = $workdir;
+
+        try {
+            $this->djconfigRefresh();
+            putenv('SCRIPTTIMELIMIT=' . $this->djconfigGetValue('script_timelimit'));
+            putenv('SCRIPTMEMLIMIT=' . $this->djconfigGetValue('script_memory_limit'));
+            putenv('SCRIPTFILELIMIT=' . $this->djconfigGetValue('script_filesize_limit'));
+
+            foreach ($row as $judgeTask) {
+                if (!$this->verifyVersions($judgeTask['judgetaskid'], $workdir)) {
+                    break;
+                }
+            }
+            logmsg(LOG_INFO, "  📋 Config check completed.");
+        } finally {
+            $this->maybeCleanupJudging();
+        }
+    }
+
+    /**
+     * @param JudgeTask[] $row
+     */
     private function handleTask(string $type, array $row, string $workdirpath): void
     {
         if ($type == 'try_again') {
@@ -753,6 +791,11 @@ class JudgeDaemon
 
         if ($type == 'prefetch') {
             $this->handlePrefetchTask($row, $workdirpath);
+            return;
+        }
+
+        if ($type == 'config_check') {
+            $this->handleConfigCheckTask($row, $workdirpath);
             return;
         }
 
@@ -1620,25 +1663,8 @@ class JudgeDaemon
         }
     }
 
-    /**
-     * @param JudgeTask $judgeTask
-     * @param array{script_timelimit: int, script_memory_limit: int, language_extensions: array<string>, filter_compiler_files: bool, hash: string} $compile_config
-     */
-    private function compile(
-        array   $judgeTask,
-        string  $workdir,
-        string  $workdirpath,
-        array   $compile_config,
-        ?string $daemonid,
-        int     $output_storage_limit
-    ): bool {
-        // Reuse compilation if it already exists.
-        if (file_exists("$workdir/compile.success")) {
-            return true;
-        }
-
-        // Verify compile and runner versions.
-        $judgeTaskId = $judgeTask['judgetaskid'];
+    private function verifyVersions(int $judgeTaskId, string $workdir): bool
+    {
         $version_verification = dj_json_decode($this->request('judgehosts/get_version_commands/' . $judgeTaskId, 'GET'));
         if (isset($version_verification['compiler_version_command']) || isset($version_verification['runner_version_command'])) {
             logmsg(LOG_INFO, "  📋 Verifying versions.");
@@ -1695,6 +1721,31 @@ class JudgeDaemon
                 // Version mismatch or other error; server handles cleanup, just abort here.
                 return false;
             }
+        }
+
+        return true;
+    }
+
+    /**
+     * @param JudgeTask $judgeTask
+     * @param array{script_timelimit: int, script_memory_limit: int, language_extensions: array<string>, filter_compiler_files: bool, hash: string} $compile_config
+     */
+    private function compile(
+        array   $judgeTask,
+        string  $workdir,
+        string  $workdirpath,
+        array   $compile_config,
+        ?string $daemonid,
+        int     $output_storage_limit
+    ): bool {
+        // Reuse compilation if it already exists.
+        if (file_exists("$workdir/compile.success")) {
+            return true;
+        }
+
+        // Verify compile and runner versions.
+        if (!$this->verifyVersions($judgeTask['judgetaskid'], $workdir)) {
+            return false;
         }
 
         // Get the source code from the DB and store in local file(s).
