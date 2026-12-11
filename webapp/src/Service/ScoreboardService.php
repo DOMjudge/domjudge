@@ -1144,12 +1144,12 @@ class ScoreboardService
      *               showFlags: int, showAffiliationLogos: bool, showAffiliations: int, showPending: int,
      *               showTeamSubmissions: int, scoreInSeconds: bool, maxWidth: int, jury?: bool,
      *               public?: bool, ajax?: bool,
-     *               scoreboardTable?: string}
+     *               scoreboardTableParts?: array{body: string, holes: list<array{int, int, string}>}}
      *
      * @param null|callable(string, array<string, mixed>): string $renderView
      *                     When given, the (non-jury) scoreboard table is taken from the shared
      *                     render cache and rendered with this callable if needed. The table is then
-     *                     returned as `scoreboardTable` and `scoreboard` will be null.
+     *                     returned as `scoreboardTableParts` and `scoreboard` will be null.
      * @param array<string, mixed> $tableContext Extra Twig variables the table depends on.
      */
     public function getScoreboardTwigData(
@@ -1232,7 +1232,7 @@ class ScoreboardService
                     'baseUrl' => $request?->getBaseUrl(),
                     'pathInfo' => $static ? $request?->getPathInfo() : null,
                 ];
-                $data['scoreboardTable'] = $this->renderCache->getTable(
+                $data['scoreboardTableParts'] = $this->renderCache->getTable(
                     $contest,
                     $tableContext,
                     $scoreFilter,
@@ -1260,6 +1260,35 @@ class ScoreboardService
         }
 
         return $data;
+    }
+
+    /**
+     * Render the page around a table placeholder, then assemble its normal response content.
+     *
+     * @param array<string, mixed> $data
+     * @param callable(string, array<string, mixed>, Response): Response $render
+     */
+    public function renderScoreboardResponse(string $template, array $data, Response $response, callable $render): Response
+    {
+        if (!isset($data['scoreboardTableParts'])) {
+            return $render($template, $data, $response);
+        }
+        $table = $data['scoreboardTableParts'];
+        unset($data['scoreboardTableParts']);
+        $placeholder = '__scoreboard_table_' . bin2hex(random_bytes(16)) . '__';
+        $data['scoreboardTable'] = $placeholder;
+        $response = $render($template, $data, $response);
+        $page = $response->getContent();
+        $offset = strpos($page, $placeholder);
+        if ($offset === false) {
+            return $render($template, [...$data, 'scoreboardTable' => $this->renderCache->assembleTable($table)], $response);
+        }
+        $response->setContent($this->renderCache->assembleTable(
+            $table,
+            substr($page, 0, $offset),
+            substr($page, $offset + strlen($placeholder))
+        ));
+        return $response;
     }
 
     /**

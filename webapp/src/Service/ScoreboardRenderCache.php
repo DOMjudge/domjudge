@@ -146,9 +146,9 @@ class ScoreboardRenderCache implements ResetInterface
     /**
      * @param array<string, mixed> $variant
      * @param callable(bool): string $render
-     * @return string
+     * @return array{body: string, holes: list<array{int, int, string}>}
      */
-    public function getTable(Contest $contest, array $variant, ?Filter $filter, callable $render, ?int $myTeamId): string
+    public function getTable(Contest $contest, array $variant, ?Filter $filter, callable $render, ?int $myTeamId): array
     {
         if ($this->cacheFailed || $this->requestVersion === null || $this->transactionActive || !$this->isEnabled() ||
             ($filter !== null && ($filter->affiliations || $filter->countries || $filter->categories || $filter->teams)) ||
@@ -259,9 +259,9 @@ class ScoreboardRenderCache implements ResetInterface
 
     /**
      * @param array{html: string, holes: array<mixed>} $entry
-     * @return string|null
+     * @return array{body: string, holes: list<array{int, int, string}>}|null
      */
-    private function serveEntry(array $entry, ?int $myTeamId, string $status): ?string
+    private function serveEntry(array $entry, ?int $myTeamId, string $status): ?array
     {
         $holes = $myTeamId === null ? [] : ($entry['holes'][$myTeamId] ?? []);
         if (!is_array($holes) || !array_is_list($holes)) {
@@ -281,11 +281,7 @@ class ScoreboardRenderCache implements ResetInterface
             $validatedHoles[] = [$hole[0], $hole[1], $hole[2]];
         }
         $this->lastStatus = $status;
-        $html = $entry['html'];
-        foreach (array_reverse($validatedHoles) as [$offset, $length, $replacement]) {
-            $html = substr_replace($html, $replacement, $offset, $length);
-        }
-        return $html;
+        return ['body' => $entry['html'], 'holes' => $validatedHoles];
     }
 
     /**
@@ -304,12 +300,12 @@ class ScoreboardRenderCache implements ResetInterface
 
     /**
      * @param callable(bool): string $render
-     * @return string
+     * @return array{body: string, holes: list<array{int, int, string}>}
      */
-    private function renderUncached(callable $render): string
+    private function renderUncached(callable $render): array
     {
         $this->lastStatus = 'bypass';
-        return $render(false);
+        return ['body' => $render(false), 'holes' => []];
     }
 
     /**
@@ -365,6 +361,29 @@ class ScoreboardRenderCache implements ResetInterface
         return ['version' => $version, 'time' => microtime(true), 'html' => $html, 'holes' => $holes];
     }
 
+    /**
+     * Join the page prefix, table slices and replacements, and page suffix once.
+     *
+     * @param array{body: string, holes: list<array{int, int, string}>} $table
+     */
+    public function assembleTable(array $table, string $prefix = '', string $suffix = ''): string
+    {
+        $html = $table['body'];
+        if (empty($table['holes'])) {
+            return $prefix === '' && $suffix === '' ? $html : implode('', [$prefix, $html, $suffix]);
+        }
+        $parts = [$prefix];
+        $position = 0;
+        foreach ($table['holes'] as [$offset, $length, $replacement]) {
+            $parts[] = substr($html, $position, $offset - $position);
+            $parts[] = $replacement;
+            $position = $offset + $length;
+        }
+        $parts[] = substr($html, $position);
+        $parts[] = $suffix;
+        return implode('', $parts);
+    }
+
     /** @param array{version: string, time: float|int, html: string, holes: array<int, list<array{int, int, string}>>} $entry */
     private function storeEntry(string $key, array $entry): bool
     {
@@ -375,7 +394,10 @@ class ScoreboardRenderCache implements ResetInterface
                 throw new \RuntimeException('Cannot create scoreboard table directory.');
             }
             $temporary = $dir . '/' . $key . '_' . bin2hex(random_bytes(8)) . '.tmp';
-            $contents = json_encode($entry, JSON_THROW_ON_ERROR);
+            $metadata = $entry;
+            unset($metadata['html']);
+            $metadata['length'] = strlen($entry['html']);
+            $contents = json_encode($metadata, JSON_THROW_ON_ERROR) . "\n" . $entry['html'];
             if (@file_put_contents($temporary, $contents) !== strlen($contents) ||
                 !@rename($temporary, $dir . '/' . $key . '.cache')) {
                 throw new \RuntimeException('Cannot write scoreboard table.');
@@ -401,21 +423,29 @@ class ScoreboardRenderCache implements ResetInterface
         if (!is_file($file)) {
             return null;
         }
+        $handle = null;
         try {
-            $contents = @file_get_contents($file);
-            if ($contents === false) {
+            $handle = @fopen($file, 'rb');
+            if ($handle === false) {
                 throw new \RuntimeException('Cannot open scoreboard table.');
             }
-            $entry = json_decode($contents, true, 512, JSON_THROW_ON_ERROR);
+            $header = fgets($handle);
+            $entry = $header === false ? null : json_decode($header, true, 512, JSON_THROW_ON_ERROR);
+            $html = stream_get_contents($handle);
             if (!is_array($entry) || !is_string($entry['version'] ?? null) ||
                 (!is_float($entry['time'] ?? null) && !is_int($entry['time'] ?? null)) ||
-                !is_string($entry['html'] ?? null) || !is_array($entry['holes'] ?? null)) {
+                !is_array($entry['holes'] ?? null) || $html === false || strlen($html) !== ($entry['length'] ?? null)) {
                 throw new \RuntimeException('Invalid scoreboard table.');
             }
+            $entry['html'] = $html;
             return $entry;
         } catch (\Throwable $e) {
             $this->logFailure($e->getMessage());
             return false;
+        } finally {
+            if (is_resource($handle)) {
+                fclose($handle);
+            }
         }
     }
 

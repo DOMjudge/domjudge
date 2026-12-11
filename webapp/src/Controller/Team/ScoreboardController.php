@@ -75,9 +75,9 @@ class ScoreboardController extends BaseController
 
         if ($request->isXmlHttpRequest()) {
             $data['current_contest'] = $contest;
-            return $this->render('partials/scoreboard.html.twig', $data, $response);
+            return $this->scoreboardService->renderScoreboardResponse('partials/scoreboard.html.twig', $data, $response, $this->render(...));
         }
-        return $this->render('team/scoreboard.html.twig', $data, $response);
+        return $this->scoreboardService->renderScoreboardResponse('team/scoreboard.html.twig', $data, $response, $this->render(...));
     }
 
     #[Route(path: '/scoreboard/submissions/team/{teamId}/problem/{problemId}', name: 'team_submissions')]

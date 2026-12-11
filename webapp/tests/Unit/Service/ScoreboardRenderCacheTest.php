@@ -61,7 +61,7 @@ class ScoreboardRenderCacheTest extends TestCase
     private function table(?callable $render = null, ?ScoreboardRenderCache $cache = null, ?int $teamId = null): string
     {
         $cache ??= $this->cache;
-        return $cache->getTable($this->contest, [], null, $render ?? static fn(bool $holes) => 'rendered', $teamId);
+        return $cache->assembleTable($cache->getTable($this->contest, [], null, $render ?? static fn(bool $holes) => 'rendered', $teamId));
     }
 
     private function bodyFile(): string
@@ -75,9 +75,10 @@ class ScoreboardRenderCacheTest extends TestCase
     {
         $file = $this->bodyFile();
         $contents = file_get_contents($file);
-        $entry = json_decode($contents, true, 512, JSON_THROW_ON_ERROR);
-        $entry['time'] = microtime(true) - $seconds;
-        file_put_contents($file, json_encode($entry, JSON_THROW_ON_ERROR));
+        $offset = strpos($contents, "\n");
+        $header = json_decode(substr($contents, 0, $offset), true, 512, JSON_THROW_ON_ERROR);
+        $header['time'] = microtime(true) - $seconds;
+        file_put_contents($file, json_encode($header, JSON_THROW_ON_ERROR) . substr($contents, $offset));
     }
 
     /** @return array{resource, array<int, resource>} */
@@ -93,10 +94,10 @@ fflush(STDOUT);
 if ($argv[2] !== '') {
     usleep(150000);
     $contents = file_get_contents($argv[2]);
-    $entry = json_decode($contents, true, 512, JSON_THROW_ON_ERROR);
-    $entry['time'] = microtime(true);
-    $entry['html'] = 'from-other-process';
-    file_put_contents($argv[2] . '.tmp', json_encode($entry, JSON_THROW_ON_ERROR));
+    $header = json_decode(strstr($contents, "\n", true), true, 512, JSON_THROW_ON_ERROR);
+    $header['time'] = microtime(true);
+    $header['length'] = strlen('from-other-process');
+    file_put_contents($argv[2] . '.tmp', json_encode($header, JSON_THROW_ON_ERROR) . "\nfrom-other-process");
     rename($argv[2] . '.tmp', $argv[2]);
 } else {
     stream_set_timeout(STDIN, 15);
@@ -157,9 +158,10 @@ CHILD;
     {
         $file = $this->bodyFile();
         $contents = file_get_contents($file);
-        $entry = json_decode($contents, true, 512, JSON_THROW_ON_ERROR);
+        $offset = strpos($contents, "\n");
+        $entry = json_decode(substr($contents, 0, $offset), true, 512, JSON_THROW_ON_ERROR);
         $entry['holes'] = $holes;
-        file_put_contents($file, json_encode($entry, JSON_THROW_ON_ERROR));
+        file_put_contents($file, json_encode($entry, JSON_THROW_ON_ERROR) . substr($contents, $offset));
     }
 
     #[DataProvider('invalidHoleLists')]

@@ -108,9 +108,9 @@ class PublicController extends BaseController
         $data['current_contest'] = $contest;
 
         if ($request->isXmlHttpRequest()) {
-            return $this->render('partials/scoreboard.html.twig', $data, $response);
+            return $this->scoreboardService->renderScoreboardResponse('partials/scoreboard.html.twig', $data, $response, $this->render(...));
         }
-        return $this->render('public/scoreboard.html.twig', $data, $response);
+        return $this->scoreboardService->renderScoreboardResponse('public/scoreboard.html.twig', $data, $response, $this->render(...));
     }
 
     #[Route(path: '/scoreboard.zip', name: 'public_scoreboard_data_zip')]

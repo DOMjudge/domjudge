@@ -85,7 +85,7 @@ class ScoreboardCacheIntegrationTest extends KernelTestCase
             self::assertSame($before, $this->version());
 
             $table = $this->cache->getTable($contest, $variant, null, static fn(bool $holes): string => 'Nested scoreboard name', null);
-            self::assertSame('Nested scoreboard name', $table);
+            self::assertSame('Nested scoreboard name', $this->cache->assembleTable($table));
             self::assertSame('bypass', $this->cache->getLastStatus());
             self::assertSame($filesBefore, glob($pattern));
 
@@ -103,10 +103,10 @@ class ScoreboardCacheIntegrationTest extends KernelTestCase
             $expectedName = $commit ? 'Nested scoreboard name' : $originalName;
             self::assertSame($expectedName, $team->getEffectiveName());
             $table = $this->cache->getTable($contest, $variant, null, static fn(bool $holes): string => $team->getEffectiveName(), null);
-            self::assertSame($expectedName, $table);
+            self::assertSame($expectedName, $this->cache->assembleTable($table));
             self::assertSame('miss', $this->cache->getLastStatus());
             $table = $this->cache->getTable($contest, $variant, null, static fn() => self::fail('A hit must use committed data'), null);
-            self::assertSame($expectedName, $table);
+            self::assertSame($expectedName, $this->cache->assembleTable($table));
             self::assertSame('hit', $this->cache->getLastStatus());
         } finally {
             while ($connection->getTransactionNestingLevel() > $initialLevel) {
