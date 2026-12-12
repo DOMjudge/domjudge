@@ -319,25 +319,28 @@
                     {% endif %}
 
                     {% set link = null %}
-                    {% set extra = null %}
+                    {% set submissionsDataUrl = null %}
                     {% if jury %}
                         {% set restrict = {problemId: problem.probid} %}
                         {% set link = path('jury_team', {teamId: score.team.teamid, restrict: restrict}) %}
                     {% elseif static %}
                         {% set link = '#' %}
-                        {% set extra = 'data-submissions-url="' ~ path('public_submissions_data') ~ '"' %}
-                        {% set extra = extra ~ ' data-team-id="' ~ score.team.externalid ~ '"' %}
-                        {% set extra = extra ~ ' data-problem-id="' ~ problem.externalid ~ '"' %}
+                        {% set submissionsDataUrl = path('public_submissions_data') %}
                     {% elseif public %}
                         {% set link = path('public_submissions', {teamId: score.team.externalid, problemId: problem.externalid}) %}
-                        {% set extra = 'data-submissions-url="' ~ path('public_submissions_data_cell', {teamId: score.team.externalid, problemId: problem.externalid}) ~ '"' %}
-                        {% set extra = extra ~ ' data-team-id="' ~ score.team.externalid ~ '"' %}
-                        {% set extra = extra ~ ' data-problem-id="' ~ problem.externalid ~ '"' %}
+                        {% set submissionsDataUrl = path('public_submissions_data_cell', {teamId: score.team.externalid, problemId: problem.externalid}) %}
                     {% endif %}
 
                     <td class="score_cell">
                         {% if numSubmissions != '0' %}
-                            <a {% if link %}href="{{ link }}"{% endif %} {% if extra %}{{ extra | raw }}{% endif %}>
+                            <a
+                                {% if link %}href="{{ link }}"{% endif %}
+                                {% if submissionsDataUrl %}
+                                    data-submissions-url="{{ submissionsDataUrl }}"
+                                    data-team-id="{{ score.team.externalid }}"
+                                    data-problem-id="{{ problem.externalid }}"
+                                {% endif %}
+                            >
                                 <div
                                     class="{{ scoreCssClass }}"
                                 {% if scoringScoreboard %}
