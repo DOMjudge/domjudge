@@ -20,6 +20,17 @@ domjudge_webapp_folder_or_api_url = 'unset'
 ca_check = True
 
 
+def add_header(header: str) -> None:
+    '''Add an extra HTTP header in "Name: Value" format for API requests.'''
+    if ':' not in header:
+        raise ValueError(f"Invalid header '{header}': expected 'Name: Value' format.")
+    name, value = header.split(':', 1)
+    name = name.strip()
+    if not name:
+        raise ValueError(f"Invalid header '{header}': header name can not be empty.")
+    headers[name] = value.strip()
+
+
 def confirm(message: str, default: bool) -> bool:
     answer = 'x'
     while answer not in ['y', 'n']:
