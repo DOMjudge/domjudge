@@ -1,90 +1,283 @@
 #!/usr/bin/env python3
 
 '''
-export-contest -- Convenience script to export a contest (including metadata,
-teams and problems) from the command line. Defaults to using the CLI interface;
-Specify a DOMjudge API URL as to use that.
-
-Reads credentials from ~/.netrc when using the API.
+export-contest -- Export a contest (metadata, problems with jury submissions,
+and optional groups/organizations/teams/accounts/media) in modern CCS format
+so it can be re-imported with import-contest. Defaults to the local CLI;
+pass a DOMjudge API URL to use HTTP (credentials read from ~/.netrc).
 
 Part of the DOMjudge Programming Contest Jury System and licensed
 under the GNU GPL. See README and COPYING for details.
 '''
 
-import json
-import sys
+import argparse
 from concurrent.futures import ThreadPoolExecutor
+import io
+import json
+import os
+import re
+import stat
+import sys
+import zipfile
 from pathlib import Path
+from typing import Callable, List, Optional, Tuple
 
 sys.path.append('@domserver_libdir@')
 import dj_utils
 
-cid = None
 webappdir = '@domserver_webappdir@'
 
-
-def usage():
-    print(f'Usage: {sys.argv[0]} [<domjudge-api-url>]')
-    exit(1)
-
-
-def api_to_file(endpoint: str, filename: str):
-    print(f"Fetching '{endpoint}' to '{filename}'")
-    data = dj_utils.do_api_request(endpoint, decode=False)
-    with open(filename, 'wb') as f:
-        f.write(data)
-
-    return data
-
-
-def download_submission(submission):
-    d = f'submissions/{submission["id"]}'
-    Path(d).mkdir(parents=True, exist_ok=True)
-    for f in submission['files']:
-        if f['mime'] == 'application/zip':
-            print(f"Downloading '{f['href']}'")
-            data = dj_utils.do_api_request(f['href'], decode=False)
-            with open(f'{d}/files.zip', 'wb') as f:
-                f.write(data)
+SAFE_ID_RE = re.compile(r'^[a-zA-Z0-9_.-]+$')
+PROBLEMSET_FILENAMES = {
+    'problemset.pdf': 'problemset.pdf',
+    'problemset.html': 'contest.html',
+    'problemset.txt': 'contest.txt',
+}
+ARCHIVE_ENDPOINTS = (
+    'awards',
+    'balloons',
+    'clarifications',
+    'judgements',
+    'languages',
+    'scoreboard',
+    'submissions',
+)
 
 
-if len(sys.argv) == 1:
-    dj_utils.domjudge_webapp_folder_or_api_url = webappdir
-elif len(sys.argv) == 2:
-    dj_utils.domjudge_webapp_folder_or_api_url = sys.argv[1]
-else:
-    usage()
+def is_safe_path_component(value: str) -> bool:
+    return bool(SAFE_ID_RE.match(value)) and value not in ('.', '..')
 
 
-user_data = dj_utils.do_api_request('user')
-if 'admin' not in user_data['roles']:
-    print('Your user does not have the \'admin\' role, can not export.')
-    exit(1)
+def problemset_filename(filename: str) -> str:
+    return PROBLEMSET_FILENAMES.get(filename, filename)
 
 
-contest_id = 'wf48_finals'
+def write_bytes(path: Path, data: bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
 
-for endpoint in [
-        'accounts',
-        'awards',
-        'balloons',
-        'clarifications',
-        'groups',
-        'judgements',
-        'languages',
-        'organizations',
-        'problems',
-#        'runs',
-        'scoreboard',
-        'submissions',
-        'teams',
-        ]:
-    data = api_to_file(f'contests/{contest_id}/{endpoint}', f'{endpoint}.json')
-    if endpoint == 'submissions':
-        submissions = json.loads(data)
 
-api_to_file(f'contests/{contest_id}/event-feed?stream=false', 'event-feed.ndjson')
+def write_json(path: Path, data) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(data, indent=2) + '\n', encoding='utf-8')
 
-with ThreadPoolExecutor(20) as executor:
-    for submission in submissions[:10]:
-        executor.submit(download_submission, submission)
+
+def valid_file_refs(refs) -> List[Tuple[str, str]]:
+    result = []
+    for ref in refs or []:
+        if not isinstance(ref, dict):
+            continue
+        href, filename = ref.get('href'), ref.get('filename')
+        if isinstance(href, str) and isinstance(filename, str) and is_safe_path_component(filename):
+            result.append((href.lstrip('/'), filename))
+    return result
+
+
+def download_files(
+    files: List[Tuple[str, Path]],
+    prompt: str,
+    default: bool,
+    confirm: Callable[[str, bool], bool],
+) -> None:
+    if not files or not confirm(prompt, default):
+        return
+    for href, dest in files:
+        print(f'Exporting {dest}...')
+        write_bytes(dest, dj_utils.do_api_request(href, decode=False))
+
+
+def download_submissions(submissions: List[dict], output_dir: Path) -> None:
+    tasks = []
+    for sub in submissions:
+        sub_id = str(sub.get('id', ''))
+        if not is_safe_path_component(sub_id):
+            continue
+        for f in sub.get('files') or []:
+            if isinstance(f, dict) and f.get('mime') == 'application/zip' and isinstance(f.get('href'), str):
+                tasks.append((f['href'].lstrip('/'), output_dir / 'submissions' / sub_id / 'files.zip'))
+
+    if not tasks:
+        return
+
+    workers = 4 if os.path.isdir(dj_utils.domjudge_webapp_folder_or_api_url) else 20
+
+    def fetch(item: Tuple[str, Path]) -> None:
+        href, dest = item
+        print(f'Downloading {href}...')
+        write_bytes(dest, dj_utils.do_api_request(href, decode=False))
+
+    with ThreadPoolExecutor(max_workers=workers) as executor:
+        for _ in executor.map(fetch, tasks):
+            pass
+
+
+def extract_problem_zip(zip_bytes: bytes, target_dir: Path) -> None:
+    """Extract a problem ZIP safely while preserving Unix executable bits."""
+    target_dir.mkdir(parents=True, exist_ok=True)
+    resolved_target = target_dir.resolve()
+
+    with zipfile.ZipFile(io.BytesIO(zip_bytes)) as zf:
+        for info in zf.infolist():
+            member_path = (resolved_target / info.filename).resolve()
+            if member_path != resolved_target and resolved_target not in member_path.parents:
+                raise ValueError(f'Unsafe path in problem archive: {info.filename}')
+            if info.is_dir():
+                member_path.mkdir(parents=True, exist_ok=True)
+                continue
+
+            write_bytes(member_path, zf.read(info))
+            # Python's zipfile doesn't restore Unix permissions; the upper 16 bits
+            # of external_attr store the Unix mode, so preserve any execute bit.
+            if (info.external_attr >> 16) & 0o111:
+                member_path.chmod(member_path.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+
+
+def select_contest(cid: Optional[str]) -> str:
+    if cid is not None:
+        return cid
+
+    contests = dj_utils.do_api_request('contests')
+    if not contests:
+        print('No contests found on the DOMjudge server.')
+        exit(1)
+
+    print('Available contests on the DOMjudge server:')
+    for c in contests:
+        print(f"  '{c['name']}' with cid: {c['id']}")
+
+    if len(contests) == 1:
+        default_cid = str(contests[0]['id'])
+        return input(f'Please specify the contest id [{default_cid}]: ').strip() or default_cid
+    return input('Please specify the contest id: ').strip()
+
+
+def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description='Export a DOMjudge contest in modern CCS Contest Package format.'
+    )
+    parser.add_argument('api_url', nargs='?', default=None,
+                        help='DOMjudge API URL (defaults to using the local CLI interface).')
+    parser.add_argument('-c', '--contest', dest='contest_id', default=None,
+                        help='Contest ID to export (prompts if omitted).')
+    parser.add_argument('-o', '--output', dest='output_dir', default='.',
+                        help='Directory to write exported files into (default: current directory).')
+    parser.add_argument('-y', '--yes', action='store_true',
+                        help='Non-interactive mode: accept default choices without prompting.')
+    parser.add_argument('--all', dest='include_all', action='store_true',
+                        help='Include groups, organizations, teams, accounts, and their media by default.')
+    parser.add_argument('-H', '--header', dest='headers', action='append', default=[], metavar='HEADER',
+                        help="Extra HTTP header for API requests (e.g. 'X-ICPC-Secret: mysecret'). May be repeated.")
+    return parser.parse_args(argv)
+
+
+def main(argv: Optional[List[str]] = None) -> None:
+    args = parse_args(argv)
+
+    for header in args.headers:
+        try:
+            dj_utils.add_header(header)
+        except ValueError as e:
+            print(e, file=sys.stderr)
+            exit(1)
+
+    dj_utils.domjudge_webapp_folder_or_api_url = webappdir if args.api_url is None else args.api_url
+
+    user_data = dj_utils.do_api_request('user')
+    roles = set(user_data.get('roles') or [])
+    if 'admin' not in roles and 'jury' not in roles:
+        print("Your user does not have the 'admin' or 'jury' role, can not export.")
+        exit(1)
+
+    cid = select_contest(args.contest_id)
+    if not cid:
+        print('No contest id specified.')
+        exit(1)
+
+    output_dir = Path(args.output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    def confirm(msg: str, default: bool) -> bool:
+        effective = True if args.include_all else default
+        return effective if args.yes else dj_utils.confirm(msg, effective)
+
+    # Contest metadata, banner, and problemset document
+    if confirm('Export contest metadata (contest.yaml)?', True):
+        print('Exporting contest.yaml...')
+        write_bytes(output_dir / 'contest.yaml', dj_utils.do_api_request(f'contests/{cid}/contest-yaml', decode=False))
+
+        contest_data = dj_utils.do_api_request(f'contests/{cid}')
+        banners = [(href, output_dir / 'contest' / fn) for href, fn in valid_file_refs(contest_data.get('banner'))]
+        download_files(banners, 'Export contest banner?', True, confirm)
+
+        problemsets = valid_file_refs(contest_data.get('problemset'))[:1]
+        download_files(
+            [(href, output_dir / problemset_filename(fn)) for href, fn in problemsets],
+            'Export contest problemset document?',
+            True,
+            confirm,
+        )
+
+    # Problems (problems.json + extracted problem directories)
+    if confirm('Export problems?', True):
+        print('Exporting problems.json...')
+        problems = dj_utils.do_api_request(f'contests/{cid}/problems')
+        write_json(output_dir / 'problems.json', problems)
+        for problem in problems:
+            problem_id = str(problem['id'])
+            if not is_safe_path_component(problem_id):
+                print(f"Skipping problem with invalid identifier '{problem_id}'.")
+                continue
+            print(f"Exporting problem '{problem_id}'...")
+            zip_bytes = dj_utils.do_api_request(f'contests/{cid}/problems/{problem_id}/export', decode=False)
+            extract_problem_zip(zip_bytes, output_dir / problem_id)
+
+    # Optional entities and their media
+    for entity, media_prop in (('groups', None), ('organizations', 'logo'), ('teams', 'photo')):
+        if not confirm(f'Export {entity} ({entity}.json)?', False):
+            continue
+        print(f'Exporting {entity}.json...')
+        items = dj_utils.do_api_request(f'contests/{cid}/{entity}')
+        write_json(output_dir / f'{entity}.json', items)
+        if media_prop:
+            media_files = [
+                (href, output_dir / entity / str(item['id']) / fn)
+                for item in items
+                if is_safe_path_component(str(item.get('id', '')))
+                for href, fn in valid_file_refs(item.get(media_prop))
+            ]
+            download_files(media_files, f'Export {len(media_files)} {media_prop}(s) for {entity}?', False, confirm)
+
+    # Accounts (requires admin or api_reader; passwords are not exported)
+    if 'admin' in roles or 'api_reader' in roles:
+        if confirm('Export accounts (accounts.json; passwords are not included)?', False):
+            print('Exporting accounts.json...')
+            write_json(output_dir / 'accounts.json', dj_utils.do_api_request(f'contests/{cid}/accounts'))
+    elif args.include_all:
+        print("Skipping accounts export: requires 'admin' or 'api_reader' role.")
+
+    # Contest archive/results data
+    submissions = None
+    archive_prompt = (
+        'Export contest archive data (awards, balloons, clarifications, '
+        'judgements, languages, scoreboard, submissions, event-feed)?'
+    )
+    if confirm(archive_prompt, False):
+        for endpoint in ARCHIVE_ENDPOINTS:
+            print(f'Exporting {endpoint}.json...')
+            data = dj_utils.do_api_request(f'contests/{cid}/{endpoint}')
+            write_json(output_dir / f'{endpoint}.json', data)
+            if endpoint == 'submissions':
+                submissions = data
+        print('Exporting event-feed.ndjson...')
+        event_feed = dj_utils.do_api_request(f'contests/{cid}/event-feed?stream=false', decode=False)
+        write_bytes(output_dir / 'event-feed.ndjson', event_feed)
+
+    # Submission source archives (downloaded in parallel)
+    if confirm('Download all submission source files (submissions/<id>/files.zip)?', False):
+        if submissions is None:
+            submissions = dj_utils.do_api_request(f'contests/{cid}/submissions')
+        download_submissions(submissions, output_dir)
+
+
+if __name__ == '__main__':
+    main()
