@@ -1153,7 +1153,12 @@ class DOMJudgeService implements ResetInterface
         ?int $teamId = null,
         bool $forJury = false
     ): array {
-        $contest            = isset($teamId) ? $this->getCurrentContest($teamId) : $this->getCurrentContest(onlyPublic: !$forJury);
+        // The jury previews its selected contest, also when its own team has no access to it.
+        $contest            = match (true) {
+            $forJury       => $this->getCurrentContest(),
+            isset($teamId) => $this->getCurrentContest($teamId),
+            default        => $this->getCurrentContest(onlyPublic: true),
+        };
         $showLimits         = (bool)$this->config->get('show_limits_on_team_page');
         $defaultMemoryLimit = (int)$this->config->get('memory_limit');
         $timeFactorDiffers  = false;

@@ -408,4 +408,20 @@ class ProblemControllerTest extends JuryControllerTestCase
         self::assertCount(0, $crawler->filter('.problem-stats-bar.bar-frozen'));
         self::assertCount(0, $crawler->filter('.problem-stats-freeze'));
     }
+
+    public function testProblemsetShowsSelectedContestWithoutTeamAccess(): void
+    {
+        $em = static::getContainer()->get(EntityManagerInterface::class);
+        /** @var Contest $contest */
+        $contest = $em->getRepository(Contest::class)->findOneBy(['externalid' => 'demo']);
+        $contest->setOpenToAllTeams(false);
+        $contest->getTeams()->clear();
+        $contest->getTeamCategories()->clear();
+        $em->flush();
+
+        $crawler = $this->client->request('GET', '/jury/problems/problemset');
+        self::assertResponseIsSuccessful();
+
+        self::assertContains('Hello World', $crawler->filter('.problem-name')->each(fn(Crawler $node) => $node->text()));
+    }
 }
