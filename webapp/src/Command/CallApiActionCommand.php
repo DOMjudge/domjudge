@@ -131,7 +131,7 @@ readonly class CallApiActionCommand
             return Command::FAILURE;
         }
 
-        $output->writeln($response);
+        $output->write($response, false, OutputInterface::OUTPUT_RAW);
         return Command::SUCCESS;
     }
 }
