@@ -27,6 +27,7 @@ use Doctrine\Inflector\InflectorFactory;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\NonUniqueResultException;
 use Doctrine\ORM\Query\Expr\Join;
+use InvalidArgumentException;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
@@ -262,12 +263,26 @@ readonly class ImportExportService
         ];
     }
 
-    public function importContestData(mixed $data, ?string &$errorMessage = null, ?string &$cid = null): bool
-    {
+    public function importContestData(
+        mixed $data,
+        ?string &$errorMessage = null,
+        ?string &$cid = null,
+        ?Contest $contest = null,
+    ): bool {
         if (empty($data) || !is_array($data)) {
             $errorMessage = 'Error parsing YAML file.';
             return false;
         }
+
+        $isUpdate = $contest !== null;
+        $fail = function (string $msg) use (&$errorMessage, $isUpdate, $contest): false {
+            if ($isUpdate) {
+                $this->em->refresh($contest);
+            }
+            $errorMessage = $msg;
+            return false;
+        };
+        $hasAnyKey = static fn(array $keys): bool => (bool)array_intersect($keys, array_keys($data));
 
         $activateTimeFields = ['activate_time', 'activation_time', 'activate-time', 'activation-time'];
         $deactivateTimeFields = preg_filter('/^/', 'de', $activateTimeFields);
@@ -313,8 +328,15 @@ readonly class ImportExportService
         if ($errorMessage) {
             return false;
         } elseif (!$activateTime) {
-            $activateTime = new DateTime();
-            if ($activateTime > $startTime) {
+            if (!$isUpdate) {
+                $activateTime = new DateTime();
+                if ($activateTime > $startTime) {
+                    $activateTime = $startTime;
+                }
+            } elseif (
+                !Utils::isRelTime($contest->getActivatetimeString()) &&
+                (float)$contest->getActivatetime() > (float)$startTime->getTimestamp()
+            ) {
                 $activateTime = $startTime;
             }
         }
@@ -328,31 +350,59 @@ readonly class ImportExportService
             return false;
         }
 
-        $contest = new Contest();
+        $shortName = preg_replace(
+            $invalid_regex,
+            '_',
+            $data['short_name'] ?? $data['shortname'] ?? $data['short-name'] ?? $data['id']
+        );
+        if ($isUpdate && $shortName !== $contest->getExternalid() && ($data['id'] ?? null) !== $contest->getExternalid()) {
+            return $fail(sprintf('Contest ID in payload does not match contest %s.', $contest->getExternalid()));
+        }
+
+        $contest ??= new Contest();
         $contest
-            ->setName($data['name'] ?? $data['formal_name'] )
-            ->setShortname(preg_replace(
-                               $invalid_regex,
-                               '_',
-                               $data['short_name'] ?? $data['shortname'] ?? $data['short-name'] ?? $data['id']
-                           ))
-            ->setExternalid($contest->getShortname())
-            ->setWarningMessage($data['warning_message'] ?? $data['warning-message'] ?? null)
+            ->setName($data['name'] ?? $data['formal_name'])
+            ->setShortname($shortName)
             ->setStarttimeString(date_format($startTime, 'Y-m-d H:i:s e'))
-            ->setActivatetimeString($activateTimeIsRelative ? $activateRelativeTime : date_format($activateTime, 'Y-m-d H:i:s e'))
-            ->setEndtimeString(sprintf('+%s', $data['duration']))
-            ->setPublic($data['public'] ?? true)
-            ->setProcessBalloons($data['process_balloons'] ?? $data['process-balloons'] ?? true);
+            ->setEndtimeString(sprintf('+%s', $data['duration']));
+
+        if (!$isUpdate) {
+            $contest->setExternalid($contest->getShortname());
+        }
+        if ($activateTime) {
+            $contest->setActivatetimeString($activateTimeIsRelative ? $activateRelativeTime : date_format($activateTime, 'Y-m-d H:i:s e'));
+        }
         if ($deactivateTime) {
             $contest->setDeactivatetimeString($deactivateTimeIsRelative ? $deactivateRelativeTime : date_format($deactivateTime, 'Y-m-d H:i:s e'));
+        } elseif ($hasAnyKey($deactivateTimeFields)) {
+            $contest->setDeactivatetimeString(null);
+        }
+        if ($hasAnyKey(['warning_message', 'warning-message'])) {
+            $contest->setWarningMessage($data['warning_message'] ?? $data['warning-message'] ?? null);
+        }
+        if (array_key_exists('public', $data)) {
+            $contest->setPublic($data['public'] ?? true);
+        }
+        if ($hasAnyKey(['process_balloons', 'process-balloons'])) {
+            $contest->setProcessBalloons($data['process_balloons'] ?? $data['process-balloons'] ?? true);
         }
 
         $scoreboardTypeData = $data['scoreboard_type'] ?? $data['scoreboard-type'] ?? null;
         if ($scoreboardTypeData !== null) {
             $scoreboardType = ScoreboardType::tryFrom($scoreboardTypeData);
             if (!$scoreboardType) {
-                $errorMessage = sprintf('Scoreboard type %s is not valid.', $scoreboardTypeData);
-                return false;
+                return $fail(sprintf('Scoreboard type %s is not valid.', $scoreboardTypeData));
+            }
+            if ($isUpdate && $scoreboardType !== $contest->getScoreboardType()) {
+                $targetIsScoring = $scoreboardType === ScoreboardType::SCORE;
+                foreach ($contest->getProblems() as $contestProblem) {
+                    if ($contestProblem->getProblem()->isScoringProblem() !== $targetIsScoring) {
+                        return $fail(sprintf(
+                            'Cannot change scoreboard type to %s because contest already has incompatible problems.',
+                            $scoreboardType->value
+                        ));
+                    }
+                }
             }
 
             $contest->setScoreboardtype($scoreboardType);
@@ -361,32 +411,39 @@ readonly class ImportExportService
         if ($contest->getScoreboardType() === ScoreboardType::PASS_FAIL) {
             $penaltyTime = $data['penalty_time'] ?? $data['penalty-time'] ?? $data['penalty'] ?? null;
             if ($penaltyTime !== null) {
+                if (!is_int($penaltyTime) && (!is_string($penaltyTime) || (!is_numeric($penaltyTime) && !Utils::isRelTime($penaltyTime)))) {
+                    return $fail(sprintf(
+                        'Penalty time %s is not valid.',
+                        is_scalar($penaltyTime) ? (string)$penaltyTime : get_debug_type($penaltyTime)
+                    ));
+                }
                 $contest->setPenaltytime(Utils::minutesOrRelTimeToMinutes($penaltyTime));
             }
         } else {
             $contest->setPenaltyTime(0);
         }
 
-        // Get all visible categories. For now, we assume these are the ones getting awards
-        $visibleCategories = $this->em->getRepository(TeamCategory::class)->findBy(['visible' => true]);
+        if (!$isUpdate || array_key_exists('medals', $data)) {
+            // Get all visible categories. For now, we assume these are the ones getting awards
+            $visibleCategories = $this->em->getRepository(TeamCategory::class)->findBy(['visible' => true]);
 
-        // Check if medals are explicitly enabled/disabled, otherwise infer from visible categories
-        $medalsEnabled = $data['medals']['enabled'] ?? null;
-        if ($medalsEnabled === false) {
-            $contest->setMedalsEnabled(false);
-        } elseif (empty($visibleCategories)) {
-            $contest->setMedalsEnabled(false);
-        } else {
-            foreach ($visibleCategories as $visibleCategory) {
-                $contest
-                    ->setMedalsEnabled($medalsEnabled ?? true)
-                    ->addMedalCategory($visibleCategory);
-            }
+            // Check if medals are explicitly enabled/disabled, otherwise infer from visible categories
+            $medalsEnabled = $data['medals']['enabled'] ?? null;
+            if ($medalsEnabled === false || (empty($visibleCategories) && $contest->getMedalCategories()->isEmpty())) {
+                $contest->setMedalsEnabled(false);
+            } else {
+                $contest->setMedalsEnabled($medalsEnabled ?? true);
+                if (!$isUpdate || $contest->getMedalCategories()->isEmpty()) {
+                    foreach ($visibleCategories as $visibleCategory) {
+                        $contest->addMedalCategory($visibleCategory);
+                    }
+                }
 
-            foreach (['gold', 'silver', 'bronze'] as $medal) {
-                if (isset($data['medals'][$medal])) {
-                    $setter = 'set' . ucfirst($medal) . 'Medals';
-                    $contest->$setter($data['medals'][$medal]);
+                foreach (['gold', 'silver', 'bronze'] as $medal) {
+                    if (isset($data['medals'][$medal])) {
+                        $setter = 'set' . ucfirst($medal) . 'Medals';
+                        $contest->$setter($data['medals'][$medal]);
+                    }
                 }
             }
         }
@@ -397,14 +454,19 @@ readonly class ImportExportService
         $freezeStart = $data['scoreboard-freeze'] ?? $data['freeze'] ?? null;
 
         if ($freezeDuration !== null) {
-            $freezeDurationDiff = Utils::timeStringDiff($data['duration'], $freezeDuration);
+            try {
+                $freezeDurationDiff = Utils::timeStringDiff($data['duration'], $freezeDuration);
+            } catch (InvalidArgumentException $e) {
+                return $fail($e->getMessage());
+            }
             if (str_starts_with($freezeDurationDiff, '-')) {
-                $errorMessage = 'Freeze duration is longer than contest length';
-                return false;
+                return $fail('Freeze duration is longer than contest length');
             }
             $contest->setFreezetimeString(sprintf('+%s', $freezeDurationDiff));
         } elseif ($freezeStart !== null) {
             $contest->setFreezetimeString(sprintf('+%s', $freezeStart));
+        } elseif ($hasAnyKey(['scoreboard_freeze_duration', 'scoreboard-freeze-duration', 'scoreboard-freeze-length', 'scoreboard-freeze', 'freeze'])) {
+            $contest->setFreezetimeString(null);
         }
 
         $errors = $this->validator->validate($contest);
@@ -415,11 +477,12 @@ readonly class ImportExportService
                 $messages[] = sprintf('  • `%s`: %s', $error->getPropertyPath(), $error->getMessage());
             }
 
-            $errorMessage = sprintf("Contest has errors:\n\n%s", implode("\n", $messages));
-            return false;
+            return $fail(sprintf("Contest has errors:\n\n%s", implode("\n", $messages)));
         }
 
-        $this->em->persist($contest);
+        if (!$isUpdate) {
+            $this->em->persist($contest);
+        }
 
         $shadow = $data['shadow'] ?? null;
         if ($shadow) {
@@ -436,7 +499,11 @@ readonly class ImportExportService
 
             foreach ($shadow as $field => $value) {
                 if ($field === 'type') {
-                    $value = ExternalContestSourceType::from($value);
+                    $enumValue = ExternalContestSourceType::tryFrom($value);
+                    if ($enumValue === null) {
+                        return $fail(sprintf('External source type %s is not valid.', $value));
+                    }
+                    $value = $enumValue;
                 }
 
                 $fieldFunc = $fieldMapping[$field]
@@ -446,15 +513,22 @@ readonly class ImportExportService
                     $contest->$fieldFunc($value);
                 }
             }
+        } elseif (array_key_exists('shadow', $data)) {
+            $contest->setExternalSourceEnabled(false);
         }
 
         $this->em->flush();
 
-        if (isset($data['problems'])) {
+        if (!$isUpdate && isset($data['problems'])) {
             $this->importProblemsData($contest, $data['problems']);
         }
 
         $cid = $contest->getExternalid();
+
+        if ($isUpdate) {
+            $this->dj->auditlog('contest', $cid, 'updated', 'imported from YAML / JSON');
+            $this->eventLogService->log('contests', $contest->getCid(), EventLogService::ACTION_UPDATE, $contest->getCid());
+        }
 
         $this->em->flush();
         return true;
