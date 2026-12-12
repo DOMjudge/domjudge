@@ -120,7 +120,7 @@ a {
     flex: 0 0 var(--tc-seg-width);
     height: var(--tc-seg-height);
     border-radius: var(--tc-seg-radius);
-    cursor: default;
+    cursor: inherit;
     transition: opacity 0.15s;
 }
 .tc-seg:hover {
