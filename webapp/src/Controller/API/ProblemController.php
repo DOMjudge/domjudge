@@ -14,6 +14,7 @@ use App\Service\AuthorizedUserService;
 use App\Service\ConfigurationService;
 use App\Service\DOMJudgeService;
 use App\Service\EventLogService;
+use App\Service\ExportProblemService;
 use App\Service\ImportExportService;
 use App\Service\ImportProblemService;
 use App\Utils\Utils;
@@ -26,6 +27,7 @@ use OpenApi\Attributes as OA;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpFoundation\StreamedResponse;
 use Symfony\Component\HttpKernel\Attribute\MapRequestPayload;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
@@ -54,7 +56,8 @@ class ProblemController extends AbstractRestController implements QueryObjectTra
         ConfigurationService $config,
         EventLogService $eventLogService,
         protected readonly ImportProblemService $importProblemService,
-        protected readonly ImportExportService $importExportService
+        protected readonly ImportExportService $importExportService,
+        protected readonly ExportProblemService $exportProblemService,
     ) {
         parent::__construct($authService, $em, $dj, $config, $eventLogService);
     }
@@ -500,6 +503,44 @@ class ProblemController extends AbstractRestController implements QueryObjectTra
         }
 
         return $attachment->getStreamedResponse();
+    }
+
+    /**
+     * Export the given problem for this contest as a ZIP archive.
+     * @throws NonUniqueResultException
+     */
+    #[IsGranted('ROLE_JURY')]
+    #[Rest\Get(path: '/{id}/export')]
+    #[OA\Response(
+        response: 200,
+        description: 'Returns the given problem as a ZIP archive',
+        content: new OA\MediaType(mediaType: 'application/zip')
+    )]
+    #[OA\Parameter(ref: '#/components/parameters/id')]
+    public function exportAction(Request $request, string $id): StreamedResponse
+    {
+        $contestId = $this->getContestId($request);
+        /** @var ContestProblem|null $contestProblem */
+        $contestProblem = $this->em->createQueryBuilder()
+            ->from(ContestProblem::class, 'cp')
+            ->join('cp.problem', 'p')
+            ->leftJoin('p.problemStatementContent', 'content')
+            ->select('cp', 'p', 'content')
+            ->andWhere('cp.contest = :cid')
+            ->andWhere('p.externalid = :id')
+            ->setParameter('cid', $contestId)
+            ->setParameter('id', $id)
+            ->getQuery()
+            ->getOneOrNullResult();
+
+        if ($contestProblem === null) {
+            throw new NotFoundHttpException(sprintf('Problem with ID \'%s\' not found', $id));
+        }
+
+        return $this->exportProblemService->exportProblem(
+            $contestProblem->getProblem(),
+            $contestProblem->getContest()
+        );
     }
 
     protected function getQueryBuilder(Request $request): QueryBuilder

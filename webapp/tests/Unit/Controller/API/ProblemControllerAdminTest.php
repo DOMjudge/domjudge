@@ -9,6 +9,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use Generator;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
+use ZipArchive;
 
 class ProblemControllerAdminTest extends ProblemControllerTest
 {
@@ -214,5 +215,31 @@ EOF;
         $url = $this->helperGetEndpointURL($this->apiEndpoint) . '/fltcmp';
         $problemResponse = $this->verifyApiJsonResponse('DELETE', $url, 403, $this->apiUser);
         self::assertStringContainsString('Contest is locked', $problemResponse['message']);
+    }
+
+    public function testExportProblem(): void
+    {
+        $url = $this->helperGetEndpointURL($this->apiEndpoint, 'hello') . '/export';
+        $zipContent = $this->verifyApiResponse('GET', $url, 200, $this->apiUser, attachment: true);
+        self::assertNotEmpty($zipContent);
+
+        $tmpFile = tempnam(sys_get_temp_dir(), 'domjudge-api-export-');
+        self::assertNotFalse($tmpFile);
+        try {
+            file_put_contents($tmpFile, $zipContent);
+            $zip = new ZipArchive();
+            self::assertTrue($zip->open($tmpFile));
+            self::assertNotFalse($zip->getFromName('problem.yaml'));
+            self::assertNotFalse($zip->getFromName('domjudge-problem.ini'));
+            $zip->close();
+        } finally {
+            unlink($tmpFile);
+        }
+    }
+
+    public function testExportProblemNotFound(): void
+    {
+        $url = $this->helperGetEndpointURL($this->apiEndpoint, 'notfound') . '/export';
+        $this->verifyApiJsonResponse('GET', $url, 404, $this->apiUser);
     }
 }
