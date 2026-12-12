@@ -390,33 +390,39 @@ class StatisticsService
     /**
      * @param Problem[] $problems
      * @return array{'numBuckets': int, 'start': float, 'end': float, 'freezeBucket': ?int,
+     *               'hideVerdictsInFreeze': bool,
      *               'problems': array<array{'correct': array<array{'start': DateTime, 'end': DateTime, 'count': int}>,
      *                                       'incorrect': array<array{'start': DateTime, 'end': DateTime, 'count': int}>}>}
      */
     public function getGroupedProblemsStats(
         Contest $contest,
         array $problems,
-        bool $showVerdictsInFreeze,
+        bool $forJury,
         bool $verificationRequired
     ): array {
+        [$binStarts, $binEnds] = $this->getGroupedBinBoundaries($contest);
+
+        // Determine which bin the freeze starts in: the one containing the
+        // freeze time, as long as the scoreboard has not been unfrozen yet.
+        // The jury always sees verdicts, like on its scoreboard, while teams
+        // and the public get a single combined count for frozen bins.
+        $freezeBin = null;
+        if (!$contest->getFreezeData()->showFinal(false)
+            && $contest->getFreezetime() !== null
+            && $contest->getFreezetime() < $contest->getEndtime()) {
+            $freezeBin = $this->getGroupedBin($contest, $contest->getFreezetime());
+        }
+        $hideVerdictsInFreeze = !$forJury && $freezeBin !== null;
+        $hideVerdictsFromBin = $hideVerdictsInFreeze ? $freezeBin : static::NUM_GROUPED_BINS;
+
         $stats = [
             'problems' => [],
             'numBuckets' => static::NUM_GROUPED_BINS,
             'start' => $contest->getStarttime(false),
             'end' => $contest->getEndtime(),
+            'freezeBucket' => $freezeBin,
+            'hideVerdictsInFreeze' => $hideVerdictsInFreeze,
         ];
-
-        [$binStarts, $binEnds] = $this->getGroupedBinBoundaries($contest);
-
-        // Determine which bin the freeze starts in: the one containing the
-        // freeze time. Bins before this have separate correct/incorrect counts;
-        // bins from this index onward get the same total for both (shown as
-        // "frozen" by the template).
-        $freezeBin = static::NUM_GROUPED_BINS; // default: no freeze
-        if (!$showVerdictsInFreeze && $contest->getFreezetime() !== null
-            && $contest->getFreezetime() < $contest->getEndtime()) {
-            $freezeBin = $this->getGroupedBin($contest, $contest->getFreezetime());
-        }
 
         // Fetch all judging counts in a single query, grouped by problem
         // and whether the result is correct.
@@ -453,7 +459,7 @@ class StatisticsService
             $bin = $this->getGroupedBin($contest, (float)$row['submittime']);
 
             $isCorrect = ($row['result'] === 'correct');
-            if ($bin < $freezeBin) {
+            if ($bin < $hideVerdictsFromBin) {
                 $statsIndex = $isCorrect ? 'correct' : 'incorrect';
                 $counts[$row['probid']][$bin][$statsIndex]
                     = ($counts[$row['probid']][$bin][$statsIndex] ?? 0) + 1;
@@ -468,7 +474,7 @@ class StatisticsService
         foreach ($problems as $problem) {
             $probid = $problem->getProbid();
             for ($bin = 0; $bin < static::NUM_GROUPED_BINS; $bin++) {
-                if ($bin < $freezeBin) {
+                if ($bin < $hideVerdictsFromBin) {
                     $correctCount = $counts[$probid][$bin]['correct'] ?? 0;
                     $incorrectCount = $counts[$probid][$bin]['incorrect'] ?? 0;
                 } else {
@@ -489,9 +495,6 @@ class StatisticsService
                 ];
             }
         }
-
-        // The first frozen bin, so the template does not need to repeat the freeze logic.
-        $stats['freezeBucket'] = $freezeBin < static::NUM_GROUPED_BINS ? $freezeBin : null;
 
         return $stats;
     }

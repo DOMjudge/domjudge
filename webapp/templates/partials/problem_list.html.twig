@@ -185,7 +185,7 @@
                                         {% for bucket in 0..stats.numBuckets - 1 %}
                                             {% set correctStat = stats.problems[probid].correct[bucket] %}
                                             {% set incorrectStat = stats.problems[probid].incorrect[bucket] %}
-                                            {% set frozen = stats.freezeBucket is not null and bucket >= stats.freezeBucket %}
+                                            {% set frozen = stats.hideVerdictsInFreeze and bucket >= stats.freezeBucket %}
                                             {% if frozen %}
                                                 {% set upCount = correctStat.count %}
                                                 {% set downCount = 0 %}
