@@ -11,7 +11,6 @@ use App\Entity\Problem;
 use App\Entity\ProblemAttachment;
 use App\Entity\ProblemAttachmentContent;
 use App\Entity\Submission;
-use App\Entity\SubmissionFile;
 use App\Entity\Testcase;
 use App\Entity\TestcaseContent;
 use App\Form\Type\ProblemAttachmentType;
@@ -21,6 +20,7 @@ use App\Service\AuthorizedUserService;
 use App\Service\ConfigurationService;
 use App\Service\DOMJudgeService;
 use App\Service\EventLogService;
+use App\Service\ExportProblemService;
 use App\Service\ImportProblemService;
 use App\Service\StatisticsService;
 use App\Service\SubmissionService;
@@ -38,14 +38,11 @@ use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
-use Symfony\Component\HttpKernel\Exception\ServiceUnavailableHttpException;
 use Symfony\Component\HttpKernel\KernelInterface;
 use Symfony\Component\PropertyAccess\PropertyAccess;
 use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Component\Routing\RouterInterface;
 use Symfony\Component\Security\Http\Attribute\IsGranted;
-use Symfony\Component\Yaml\Yaml;
-use ZipArchive;
 
 #[IsGranted('ROLE_JURY')]
 #[Route(path: '/jury/problems')]
@@ -62,6 +59,7 @@ class ProblemController extends BaseController
         protected readonly EventLogService $eventLogService,
         protected readonly SubmissionService $submissionService,
         protected readonly ImportProblemService $importProblemService,
+        protected readonly ExportProblemService $exportProblemService,
     ) {
         parent::__construct($em, $eventLogService, $dj, $kernel);
     }
@@ -274,175 +272,21 @@ class ProblemController extends BaseController
     #[Route(path: '/{problemId}/export', name: 'jury_export_problem')]
     public function exportAction(string $problemId): StreamedResponse
     {
-        // This might take a while.
-        Utils::extendMaxExecutionTime(300);
-        /** @var Problem $problem */
+        /** @var Problem|null $problem */
         $problem = $this->em->createQueryBuilder()
             ->from(Problem::class, 'p')
-            ->leftJoin('p.contest_problems', 'cp', Join::WITH, 'cp.contest = :contest')
             ->leftJoin('p.problemStatementContent', 'content')
-            ->select('p', 'cp', 'content')
+            ->select('p', 'content')
             ->andWhere('p.externalid = :problemId')
             ->setParameter('problemId', $problemId)
-            ->setParameter('contest', $this->dj->getCurrentContest())
             ->getQuery()
             ->getOneOrNullResult();
 
-        /** @var ContestProblem|null $contestProblem */
-        $contestProblem = $problem->getContestProblems()->first() ?: null;
-
-        // Build up INI data.
-        $iniData = [
-            'timelimit' => $problem->getTimelimit(),
-            'special_run' => $problem->getRunExecutable()?->getExecid(),
-            'special_compare' => $problem->getCompareExecutable()?->getExecid(),
-            'color' => $contestProblem?->getColor(),
-        ];
-
-        $iniString = "";
-        foreach ($iniData as $key => $value) {
-            if (!empty($value)) {
-                $iniString .= $key . "='" . $value . "'\n";
-            }
+        if (!$problem) {
+            throw new NotFoundHttpException(sprintf('Problem with ID %s not found', $problemId));
         }
 
-        // Build up YAML.
-        $yaml = ['name' => $problem->getName()];
-        // The problem package format expects the types space separated, while
-        // we keep them comma separated for display purposes.
-        $yaml['type'] = str_replace(', ', ' ', $problem->getTypesAsString());
-        // Note that we keep writing the deprecated `validation` key for
-        // backwards compatibility. It cannot express every combination of
-        // types, which is exactly why the format replaced it with `type`.
-        if (!empty($problem->getCompareExecutable())) {
-            $yaml['validation'] = 'custom';
-        } elseif ($problem->isInteractiveProblem() && !empty($problem->getRunExecutable())) {
-            $yaml['validation'] = 'custom interactive';
-        }
-
-        if (!empty($problem->getSpecialCompareArgs())) {
-            $yaml['validator_flags'] = $problem->getSpecialCompareArgs();
-        }
-        if (!empty($problem->getMemlimit())) {
-            $yaml['limits']['memory'] = (int)round($problem->getMemlimit() / 1024);
-        }
-        if (!empty($problem->getOutputlimit())) {
-            $yaml['limits']['output'] = (int)round($problem->getOutputlimit() / 1024);
-        }
-        if ($problem->isMultipassProblem()) {
-            $yaml['limits']['validation_passes'] = $problem->getMultipassLimit();
-        }
-
-        $yamlString = '# Problem exported by DOMjudge on ' . date('c') . "\n" . Yaml::dump($yaml);
-
-        $zip = new ZipArchive();
-        if (!($tempFilename = tempnam($this->dj->getDomjudgeTmpDir(), "export-"))) {
-            throw new ServiceUnavailableHttpException(null, 'Could not create temporary file.');
-        }
-
-        $res = $zip->open($tempFilename, ZipArchive::OVERWRITE);
-        if ($res !== true) {
-            throw new ServiceUnavailableHttpException(null, 'Could not create temporary zip file.');
-        }
-        $zip->addFromString('domjudge-problem.ini', $iniString);
-        $zip->addFromString('problem.yaml', $yamlString);
-
-        if (!empty($problem->getProblemstatement())) {
-            $zip->addFromString('problem.' . $problem->getProblemstatementType(),
-                $problem->getProblemstatement());
-        }
-
-        $compareExecutable = null;
-        if ($problem->getCompareExecutable()) {
-            $compareExecutable = $problem->getCompareExecutable();
-        } elseif ($problem->isInteractiveProblem()) {
-            $compareExecutable = $problem->getRunExecutable();
-        }
-        if ($compareExecutable) {
-            foreach ($compareExecutable->getImmutableExecutable()->getFiles() as $file) {
-                $filename = sprintf('output_validators/%s/%s', $compareExecutable->getExecid(), $file->getFilename());
-                $zip->addFromString($filename, $file->getFileContent());
-                if ($file->isExecutable()) {
-                    // 100755 = regular file, executable
-                    $zip->setExternalAttributesName(
-                        $filename,
-                        ZipArchive::OPSYS_UNIX,
-                        octdec('100755') << 16
-                    );
-                }
-            }
-        }
-
-        foreach ([true, false] as $isSample) {
-            /** @var Testcase[] $testcases */
-            $testcases = $this->em->createQueryBuilder()
-                ->from(Testcase::class, 't')
-                ->join('t.content', 'c')
-                ->select('t', 'c')
-                ->andWhere('t.problem = :problem')
-                ->andWhere('t.sample = :sample')
-                ->setParameter('problem', $problem)
-                ->setParameter('sample', $isSample)
-                ->orderBy('t.ranknumber')
-                ->getQuery()
-                ->getResult();
-            $this->addTestcasesToZip($testcases, $zip, $isSample);
-        }
-
-        /** @var Submission[] $solutions */
-        $solutions = $this->em->createQueryBuilder()
-            ->from(Submission::class, 's')
-            ->select('s')
-            ->andWhere('s.problem = :problem')
-            ->andWhere('s.contest = :contest')
-            ->andWhere('s.expected_results IS NOT NULL')
-            ->setParameter('problem', $problem)
-            ->setParameter('contest', $this->dj->getCurrentContest())
-            ->getQuery()
-            ->getResult();
-
-        foreach ($solutions as $solution) {
-            $results = $solution->getExpectedResults() ?? [];
-            // Only support single outcome solutions.
-            if (count($results) !== 1) {
-                continue;
-            }
-
-            $result = reset($results);
-
-            $problemResult = null;
-
-            foreach (SubmissionService::PROBLEM_RESULT_REMAP as $key => $val) {
-                if (trim(mb_strtoupper($result)) === $val) {
-                    $problemResult = mb_strtolower($key);
-                }
-            }
-
-            if ($problemResult === null) {
-                // Unsupported result.
-                continue;
-            }
-
-            // NOTE: we store *all* submissions inside a subdirectory, also
-            // single-file submissions. This is to prevent filename clashes
-            // since we can't change the filename to something unique, since
-            // that could break e.g. Java sources, even if _we_ support this
-            // by default.
-            $directory = sprintf('submissions/%s/%s/', $problemResult, $solution->getExternalid());
-            /** @var SubmissionFile $source */
-            foreach ($solution->getFiles() as $source) {
-                $zip->addFromString($directory . $source->getFilename(), $source->getSourcecode());
-            }
-        }
-        $zip->close();
-
-        if ($contestProblem && $contestProblem->getShortname()) {
-            $zipFilename = sprintf('%s.zip', $contestProblem->getShortname());
-        } else {
-            $zipFilename = sprintf('%s.zip', $problem->getExternalid());
-        }
-
-        return Utils::streamZipFile($tempFilename, $zipFilename);
+        return $this->exportProblemService->exportProblem($problem, $this->dj->getCurrentContest());
     }
 
     /**
@@ -1216,58 +1060,6 @@ class ProblemController extends BaseController
         return $this->render('jury/problem_add.html.twig', [
             'form' => $form,
         ]);
-    }
-
-    /**
-     * @param Testcase[] $testcases
-     *
-     * Assumes testcases are in order of their rank.
-     */
-    private function addTestcasesToZip(array $testcases, ZipArchive $zip, bool $isSample): void
-    {
-
-        // Verify whether order of original filenames matches order of testcases by rank.
-        // If so, prefer their original name, otherwise replace the name with the rank to ensure same order.
-        $prev = null;
-        $isStillSorted = true;
-        foreach ($testcases as $testcase) {
-            if ($prev !== null && $prev >= $testcase->getOrigInputFilename()) {
-                $isStillSorted = false;
-                break;
-            }
-            $prev = $testcase->getOrigInputFilename();
-        }
-
-        $formatString = sprintf('data/%%s/%%0%dd', ceil(log10(count($testcases) + 1)));
-        $rankInGroup = 0;
-        foreach ($testcases as $testcase) {
-            $rankInGroup++;
-            if ($isStillSorted) {
-                $filenamePrefix = sprintf("data/%s/%s", $isSample ? 'sample' : 'secret', $testcase->getOrigInputFilename());
-            } else {
-                $filenamePrefix = sprintf($formatString, $isSample ? 'sample' : 'secret', $rankInGroup);
-            }
-            $zip->addFromString($filenamePrefix . '.in', $testcase->getContent()->getInput());
-            $zip->addFromString($filenamePrefix . '.ans', $testcase->getContent()->getOutput());
-
-            if (!empty($testcase->getDescription(true))) {
-                $description = $testcase->getDescription(true);
-                if (!str_contains($description, "\n")) {
-                    $description .= "\n";
-                }
-                $zip->addFromString($filenamePrefix . '.desc', $description);
-            }
-
-            if (!empty($testcase->getContent()->getInteraction())) {
-                $zip->addFromString($filenamePrefix . '.interaction',
-                                    $testcase->getContent()->getInteraction());
-            }
-
-            if (!empty($testcase->getImageType())) {
-                $zip->addFromString($filenamePrefix . '.' . $testcase->getImageType(),
-                                    $testcase->getContent()->getImage());
-            }
-        }
     }
 
     #[Route(path: '/{probId}/request-remaining', name: 'jury_problem_request_remaining')]
