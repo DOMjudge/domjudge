@@ -442,4 +442,73 @@ class ContestControllerTest extends BaseTestCase
             @unlink($tmpFile);
         }
     }
+
+    public function testPutContestUpdatesMetadataAndPreservesOmittedFields(): void
+    {
+        $em = static::getContainer()->get(EntityManagerInterface::class);
+        $demo = $em->getRepository(Contest::class)->findOneBy(['shortname' => 'demo']);
+        $originalActivate = $demo->getActivatetimeString();
+        $demo->setWarningMessage('Keep this warning');
+        $em->flush();
+
+        $updated = $this->verifyApiJsonResponse('PUT', '/contests/demo', 200, 'admin', [
+            'id' => 'demo',
+            'name' => 'Updated Demo Contest',
+            'start_time' => '2099-01-01T12:00:00+00:00',
+            'duration' => '4:00:00',
+            'scoreboard_freeze_duration' => '0:30:00',
+            'penalty_time' => 15,
+        ]);
+
+        self::assertSame('Updated Demo Contest', $updated['name']);
+        self::assertSame('4:00:00.000', $updated['duration']);
+        self::assertSame('0:30:00.000', $updated['scoreboard_freeze_duration']);
+
+        $em->clear();
+        $reloaded = $em->getRepository(Contest::class)->findOneBy(['externalid' => 'demo']);
+        self::assertSame(15, $reloaded->getPenaltyTime());
+        self::assertSame($originalActivate, $reloaded->getActivatetimeString());
+        self::assertSame('Keep this warning', $reloaded->getWarningMessage());
+        self::assertNotNull($em->getRepository(Event::class)->findOneBy([
+            'contest' => $reloaded,
+            'endpointtype' => 'contests',
+            'action' => 'update',
+        ]));
+
+        // YAML body also works.
+        $adminPw = trim(file_get_contents(static::getContainer()->getParameter('domjudge.etcdir') . '/initial_admin_password.secret'));
+        $this->client->request('PUT', '/api/contests/demo', [], [], [
+            'CONTENT_TYPE' => 'application/x-yaml',
+            'PHP_AUTH_USER' => 'admin',
+            'PHP_AUTH_PW' => $adminPw,
+        ], "id: demo\nname: YAML Updated\nstart_time: 2099-01-01T12:00:00+00:00\nduration: 5:00:00\n");
+        self::assertSame(200, $this->client->getResponse()->getStatusCode());
+        self::assertSame('YAML Updated', json_decode($this->client->getResponse()->getContent(), true, 512, JSON_THROW_ON_ERROR)['name']);
+    }
+
+    public function testPutContestGuardsAndValidation(): void
+    {
+        $valid = ['id' => 'demo', 'name' => 'Demo contest', 'start_time' => '2099-01-01T12:00:00+00:00', 'duration' => '5:00:00'];
+
+        $this->verifyApiResponse('PUT', '/contests/demo', 403, 'demo', $valid);
+        $this->verifyApiResponse('PUT', '/contests/demo', 400, 'admin', array_merge($valid, ['scoreboard_type' => 'score']));
+        $this->verifyApiResponse('PUT', '/contests/demo', 400, 'admin', array_merge($valid, ['id' => 'other']));
+        $this->verifyApiResponse('PUT', '/contests/demo', 400, 'admin', array_merge($valid, ['penalty_time' => 'not-a-time']));
+        $this->verifyApiResponse('PUT', '/contests/demo', 400, 'admin', array_merge($valid, ['shadow' => ['type' => 'invalid', 'source' => 'https://example.com']]));
+        $this->verifyApiResponse('PUT', '/contests/demo', 400, 'admin', array_merge($valid, ['name' => '']));
+
+        // Validation failure rolled back; moving start_time earlier clamps activate_time.
+        $em = static::getContainer()->get(EntityManagerInterface::class);
+        $em->clear();
+        $demo = $em->getRepository(Contest::class)->findOneBy(['externalid' => 'demo']);
+        self::assertSame('Demo contest', $demo->getName());
+        $this->verifyApiJsonResponse('PUT', '/contests/demo', 200, 'admin', array_merge($valid, ['start_time' => '2000-01-01T00:00:00+00:00']));
+
+        // Locked contest rejected with 403.
+        $em->clear();
+        $demo = $em->getRepository(Contest::class)->findOneBy(['externalid' => 'demo']);
+        $demo->setIsLocked(true);
+        $em->flush();
+        $this->verifyApiResponse('PUT', '/contests/demo', 403, 'admin', $valid);
+    }
 }
