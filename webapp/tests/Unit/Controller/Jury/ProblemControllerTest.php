@@ -392,7 +392,7 @@ class ProblemControllerTest extends JuryControllerTestCase
 
     /**
      * Test that the jury sees the verdicts in the problem statistics of the problemset,
-     * also while the scoreboard is frozen.
+     * also while the scoreboard is frozen, while still showing the freeze marker on the axis.
      */
     public function testProblemsetStatisticsIgnoreFreeze(): void
     {
@@ -406,7 +406,10 @@ class ProblemControllerTest extends JuryControllerTestCase
         self::assertCount(3, $crawler->filter('.problem-stats-bar.bar-correct'));
         self::assertCount(3, $crawler->filter('.problem-stats-bar.bar-incorrect'));
         self::assertCount(0, $crawler->filter('.problem-stats-bar.bar-frozen'));
-        self::assertCount(0, $crawler->filter('.problem-stats-freeze'));
+        self::assertSame(
+            ['grid-column: 50'],
+            $crawler->filter('.problem-stats-freeze')->each(fn(Crawler $marker) => $marker->attr('style'))
+        );
     }
 
     public function testProblemsetShowsSelectedContestWithoutTeamAccess(): void

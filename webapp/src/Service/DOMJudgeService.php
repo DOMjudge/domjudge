@@ -28,7 +28,6 @@ use App\Entity\Team;
 use App\Entity\TeamAffiliation;
 use App\Entity\TeamCategory;
 use App\Entity\Testcase;
-use App\Utils\FreezeData;
 use App\Utils\UpdateStrategy;
 use App\Utils\Utils;
 use DateTime;
@@ -1144,6 +1143,7 @@ class DOMJudgeService implements ResetInterface
      * @return array{'problems': ContestProblem[], 'samples': string[], 'showLimits': bool,
      *               'defaultMemoryLimit': int, 'timeFactorDiffers': bool,
      *               'stats'?: array{'numBuckets': int, 'start': float, 'end': float, 'freezeBucket': ?int,
+     *                              'hideVerdictsInFreeze': bool,
      *                              'problems': array<array{'correct': array<array{'start': DateTime, 'end': DateTime, 'count': int}>,
      *                                                      'incorrect': array<array{'start': DateTime, 'end': DateTime, 'count': int}>}>},
      *               'teamProblemStatus'?: array<int, 'solved'|'pending'|'attempted'>}
@@ -1242,13 +1242,10 @@ class DOMJudgeService implements ResetInterface
         ];
 
         if ($contest && $this->config->get('show_public_stats')) {
-            $freezeData = new FreezeData($contest);
-            // The jury always sees the verdicts, like on its scoreboard.
-            $showVerdictsInFreeze = $forJury || $freezeData->showFinal(false) || $contest->getFreezetime() === null;
             $data['stats'] = $statistics->getGroupedProblemsStats(
                 $contest,
                 array_map(fn(ContestProblem $problem) => $problem->getProblem(), $problems),
-                $showVerdictsInFreeze,
+                $forJury,
                 (bool)$this->config->get('verification_required')
             );
         }
