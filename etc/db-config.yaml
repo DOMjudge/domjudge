@@ -319,6 +319,13 @@
             description: Maximum width of team column on scoreboard. Leave `0` for no maximum.
             regex: /^\d+$/
             error_message: A non-negative number is required.
+        -   name: scoreboard_cache_ttl
+            type: int
+            default_value: 5
+            public: false
+            description: Freshness period in seconds for the shared team and public scoreboard table. Committed scoreboard changes trigger rebuilding, with previous entries served for up to 30 seconds while rebuilding. Use `0` to disable.
+            regex: /^\d+$/
+            error_message: A non-negative number is required.
         -   name: show_public_stats
             type: bool
             default_value: true

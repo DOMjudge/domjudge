@@ -1,6 +1,9 @@
 {% if static is not defined %}
     {% set static = false %}
 {% endif %}
+{# When the table was rendered from the shared cache (scoreboardTable), there is no scoreboard object. #}
+{% set hasScoreboard = scoreboard is not null or scoreboardTable is defined %}
+{% set scoreboardFreezeData = scoreboard is not null ? scoreboard.freezeData : (contest.freezeData ?? null) %}
 
 {% if ajax is defined and ajax and not static and public %}
     <div class="d-none">
@@ -25,15 +28,15 @@
                 </div>
                 <div class="col-md-6 col-12 text-md-end text-start">
                     <span id="contesttimer">
-                    {% if scoreboard is null %}
+                    {% if not hasScoreboard %}
                         {{ current_contest | printContestStart }}
-                    {% elseif scoreboard.freezeData.showFinal(jury) %}
+                    {% elseif scoreboardFreezeData.showFinal(jury) %}
                         {% if current_contest.finalizetime is empty %}
                             preliminary results - not final
                         {% else %}
                             final standings
                         {% endif %}
-                    {% elseif scoreboard.freezeData.stopped %}
+                    {% elseif scoreboardFreezeData.stopped %}
                         contest over, waiting for results
                     {% elseif static %}
                         {% set now = 'now'|date('U') %}
@@ -56,7 +59,7 @@
         {% endif %}
     </div> {# card #}
 
-    {% if scoreboard is null and not jury %}
+    {% if not hasScoreboard and not jury %}
         {# Display a list of teams by group. This is targeted for World Finals, but looks nice anyway #}
         {% for affiliationGroupRow in groupedAffiliations %}
             <div class="row">
@@ -112,7 +115,7 @@
             </div>
         {% endif %}
 
-        {% if scoreboard.freezeData.showFrozen %}
+        {% if scoreboardFreezeData.showFrozen %}
             <div class="alert alert-warning" role="alert" style="font-size: 80%;">
                 {% if jury %}
                     <a href="{{ path('public_index') }}">The public scoreboard</a>
@@ -190,7 +193,7 @@
             <br/>
         {% endif %} {# not static and filterValues*length>1 #}
 
-        {% include 'partials/scoreboard_table.html.twig' with {displayRank: true, showLegends: true} %}
+        {% if scoreboardTable is defined %}{{ scoreboardTable | raw }}{% else %}{% include 'partials/scoreboard_table.html.twig' with {displayRank: true, showLegends: true} %}{% endif %}
 
     {% endif %} {# not scoreboard is null and not jury #}
 

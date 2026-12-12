@@ -7,9 +7,11 @@ use Symfony\Component\Filesystem\Filesystem;
 
 readonly class AssetUpdateService
 {
-    public function __construct(protected DOMJudgeService $dj, protected EventLogService $eventLog)
-    {
-    }
+    public function __construct(
+        protected DOMJudgeService $dj,
+        protected EventLogService $eventLog,
+        protected ScoreboardRenderCache $renderCache,
+    ) {}
 
     /**
      * Update assets for the given entity.
@@ -17,6 +19,7 @@ readonly class AssetUpdateService
     public function updateAssets(AssetEntityInterface $entity): void
     {
         $fs = new Filesystem();
+        $changed = false;
 
         foreach ($entity->getAssetProperties() as $assetProperty) {
             $assetPaths = [];
@@ -26,13 +29,19 @@ readonly class AssetUpdateService
             if ($entity->isClearAsset($assetProperty)) {
                 foreach ($assetPaths as $assetPath) {
                     if (file_exists($assetPath)) {
-                        unlink($assetPath);
+                        if (unlink($assetPath)) {
+                            $changed = true;
+                        }
                     }
                 }
             } elseif ($entity->getAssetFile($assetProperty)) {
                 $assetPath = $assetPaths[$entity->getAssetFile($assetProperty)->getMimeType()];
                 $fs->copy($entity->getAssetFile($assetProperty)->getRealPath(), $assetPath);
+                $changed = true;
             }
+        }
+        if ($changed) {
+            $this->renderCache->invalidate();
         }
     }
 }

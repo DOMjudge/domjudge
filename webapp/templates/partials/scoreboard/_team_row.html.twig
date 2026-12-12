@@ -16,7 +16,7 @@
     {% set medalColor = score.team | medalType(contest, scoreboard.hasRestrictedAccess) %}
 {% endif %}
 
-{# Check whether this is us, otherwise use category colour #}
+{# Check whether this is us, otherwise use category colour #}{% set ownTeamClasses = classes | merge(['scorethisisme']) %}
 {% if myTeamId is defined and myTeamId == score.team.teamid %}
     {% set classes = classes | merge(['scorethisisme']) %}
     {% set color = '#FFFF99' %}
@@ -25,7 +25,7 @@
 {% endif %}
 
 {% for category in score.team.cssClassCategories %}
-    {% set classes = classes | merge([category.cssClass]) %}
+    {% set classes = classes | merge([category.cssClass]) %}{% set ownTeamClasses = ownTeamClasses | merge([category.cssClass]) %}
 {% endfor %}
 
 {# Derive colorClass #}
@@ -34,13 +34,13 @@
     {% set colorClass = "_FFFFFF" %}
 {% else %}
     {% set colorClass = color | replace({"#": "_"}) %}
-{% endif %}
+{% endif %}{% set colorClass = scoreboardHole(score.team.teamid, myTeamId|default(null), scoreboardHoles|default(false), colorClass | e, '_FFFF99') %}
 
 {# Check if rank should be displayed (different from previous team's rank) #}
 {% set previousTeam = prevScore ? prevScore.team : null %}
 {% set showRank = not displayRank ? false : (previousTeam is null or score.team.sortorder != previousSortOrder or scoreboard.scores[previousTeam.teamid].rank != score.rank) %}
 
-<tr class="{{ classes | join(' ') }}" data-team-id="{{ score.team.externalid }}" data-team-name="{{ score.team.effectiveName | escape('html_attr') }}">
+<tr class="{{ scoreboardHole(score.team.teamid, myTeamId|default(null), scoreboardHoles|default(false), classes | join(' ') | e, ownTeamClasses | join(' ') | e) }}" data-team-id="{{ score.team.externalid }}" data-team-name="{{ score.team.effectiveName | escape('html_attr') }}">
     {% if enable_ranking %}
         {% if medalsEnabled %}
             <td class="no-border">
