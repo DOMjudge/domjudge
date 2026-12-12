@@ -29,25 +29,28 @@
 {% endif %}
 
 {% set link = null %}
-{% set extra = null %}
+{% set submissionsDataUrl = null %}
 {% if jury %}
     {% set restrict = {problemId: problem.externalid} %}
     {% set link = path('jury_team', {teamId: score.team.externalid, restrict: restrict}) %}
 {% elseif static %}
     {% set link = '#' %}
-    {% set extra = 'data-submissions-url="' ~ path('public_submissions_data', relative = true) ~ '"' %}
-    {% set extra = extra ~ ' data-team-id="' ~ score.team.externalid ~ '"' %}
-    {% set extra = extra ~ ' data-problem-id="' ~ problem.externalid ~ '"' %}
+    {% set submissionsDataUrl = path('public_submissions_data', relative = true) %}
 {% elseif submissions_data_route is defined %}
     {% set link = path(submissions_route|default('public_submissions'), {teamId: score.team.externalid, problemId: problem.externalid}) %}
-    {% set extra = 'data-submissions-url="' ~ path(submissions_data_route, {teamId: score.team.externalid, problemId: problem.externalid}) ~ '"' %}
-    {% set extra = extra ~ ' data-team-id="' ~ score.team.externalid ~ '"' %}
-    {% set extra = extra ~ ' data-problem-id="' ~ problem.externalid ~ '"' %}
+    {% set submissionsDataUrl = path(submissions_data_route, {teamId: score.team.externalid, problemId: problem.externalid}) %}
 {% endif %}
 
 <td class="score_cell" data-problem="{{ problem.shortname | escape('html_attr') }}" style="{{ problem | problemBadgeVars }}">
     {% if numSubmissions != '0' %}
-        <a {% if link %}href="{{ link }}"{% endif %} {% if extra %}{{ extra | raw }}{% endif %}>
+        <a
+            {% if link %}href="{{ link }}"{% endif %}
+            {% if submissionsDataUrl %}
+                data-submissions-url="{{ submissionsDataUrl }}"
+                data-team-id="{{ score.team.externalid }}"
+                data-problem-id="{{ problem.externalid }}"
+            {% endif %}
+        >
             <div
                 class="{{ scoreCssClass }}"
                 {% if scoreGradientStyle %}style="{{ scoreGradientStyle }}"{% endif %}
