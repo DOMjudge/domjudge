@@ -40,6 +40,26 @@ class ReleaseSessionLockTest extends BaseTestCase
         }
     }
 
+    /**
+     * Exporting a problem builds the whole zip before anything is sent, which takes
+     * minutes for problems with large testcases. Holding the session that long blocks
+     * every other request of the jury member, including the updates poll of all their
+     * tabs, until the database gives up waiting for the lock. The security listeners
+     * reopen the session briefly once the zip is ready; that is fine.
+     */
+    public function testProblemExportRunsWithoutTheSession(): void
+    {
+        SessionEventLog::reset();
+        $this->client->request('GET', '/jury/problems/hello/export');
+        $response = $this->client->getResponse();
+        self::assertSame(200, $response->getStatusCode());
+        self::assertSame('application/zip', $response->headers->get('Content-Type'));
+
+        $events = SessionEventLog::events();
+        self::assertContains(['save', SessionEventLog::PHASE_REQUEST], $events, 'the session should be released before the zip is built');
+        self::assertNotContains(['start', SessionEventLog::PHASE_ACTION], $events, 'the session should stay closed while the zip is built');
+    }
+
     public function testTheCheckSeesAnActionThatReopensTheSession(): void
     {
         SessionEventLog::reset();
@@ -104,12 +124,13 @@ class ReleaseSessionLockTest extends BaseTestCase
     private function routeParameters(): array
     {
         return [
-            'analysis_team'    => ['team' => 'exteam'],
-            'analysis_problem' => ['probid' => 'hello'],
-            'jury_balloons'    => ['contestId' => 'demo'],
-            'jury_judgehost'   => ['judgehostid' => $this->anyJudgehostId()],
-            'jury_rejudging'   => ['rejudgingId' => $this->rejudgingWithJudgings()],
-            'jury_submissions' => ['contestId' => 'demo'],
+            'analysis_team'       => ['team' => 'exteam'],
+            'analysis_problem'    => ['probid' => 'hello'],
+            'jury_balloons'       => ['contestId' => 'demo'],
+            'jury_export_problem' => ['problemId' => 'hello'],
+            'jury_judgehost'      => ['judgehostid' => $this->anyJudgehostId()],
+            'jury_rejudging'      => ['rejudgingId' => $this->rejudgingWithJudgings()],
+            'jury_submissions'    => ['contestId' => 'demo'],
         ];
     }
 
