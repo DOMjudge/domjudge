@@ -1274,11 +1274,11 @@ function initScoreboardSubmissions() {
         const linkEl = e.currentTarget;
         e.preventDefault();
         const $modal = $('[data-submissions-modal] .modal').clone();
-        const $teamEl = $(`tr[data-team-id="${linkEl.dataset.teamId}"]`);
-        const $problemEl = $(`th[data-problem-id="${linkEl.dataset.problemId}"]`);
-        $modal.find('[data-team]').html($teamEl.data('teamName'));
-        $modal.find('[data-problem-badge]').html($problemEl.data('problemBadge'));
-        $modal.find('[data-problem-name]').html($problemEl.data('problemName'));
+        const $teamEl = $(`tr[data-team-id="${CSS.escape(linkEl.dataset.teamId)}"]`);
+        const $problemEl = $(`th[data-problem-id="${CSS.escape(linkEl.dataset.problemId)}"]`);
+        $modal.find('[data-team]').text($teamEl.attr('data-team-name') ?? '');
+        $modal.find('[data-problem-badge]').html($problemEl.attr('data-problem-badge') ?? '');
+        $modal.find('[data-problem-name]').text($problemEl.attr('data-problem-name') ?? '');
         $modal.modal();
         $modal.modal('show');
         $modal.on('hidden.bs.modal', function (e) {
