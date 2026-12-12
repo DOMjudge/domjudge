@@ -2,6 +2,7 @@
 
 namespace App\Controller\Jury;
 
+use App\Attribute\ReleaseSessionLock;
 use App\Controller\BaseController;
 use App\DataTransferObject\SubmissionRestriction;
 use App\DataTransferObject\TestcaseViewRow;
@@ -272,6 +273,7 @@ class ProblemController extends BaseController
      */
     #[IsGranted('ROLE_JURY')]
     #[Route(path: '/{problemId}/export', name: 'jury_export_problem')]
+    #[ReleaseSessionLock]
     public function exportAction(string $problemId): StreamedResponse
     {
         // This might take a while.
