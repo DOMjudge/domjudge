@@ -32,7 +32,9 @@ use App\Utils\FreezeData;
 use App\Utils\UpdateStrategy;
 use App\Utils\Utils;
 use DateTime;
+use Doctrine\Bundle\DoctrineBundle\Attribute\AsDoctrineListener;
 use Doctrine\ORM\EntityManagerInterface;
+use Doctrine\ORM\Events;
 use Doctrine\ORM\NonUniqueResultException;
 use Doctrine\ORM\NoResultException;
 use Doctrine\ORM\Query\Expr\Join;
@@ -70,6 +72,8 @@ use Twig\Attribute\AsTwigFunction;
 use Twig\Environment;
 use ZipArchive;
 
+#[AsDoctrineListener(event: Events::postFlush)]
+#[AsDoctrineListener(event: Events::onClear)]
 class DOMJudgeService implements ResetInterface
 {
     protected ?Executable $defaultCompareExecutable = null;
@@ -80,11 +84,25 @@ class DOMJudgeService implements ResetInterface
     /** @var array<string, string[]> */
     private array $assetFilesCache = [];
 
+    /** @var \WeakMap<Request, array<string, Contest[]>>|null */
+    private ?\WeakMap $currentContestsCache = null;
+
     public function reset(): void
     {
         $this->assetFilesCache = [];
+        $this->currentContestsCache = null;
         $this->defaultCompareExecutable = null;
         $this->defaultRunExecutable = null;
+    }
+
+    public function postFlush(): void
+    {
+        $this->currentContestsCache = null;
+    }
+
+    public function onClear(): void
+    {
+        $this->currentContestsCache = null;
     }
 
     final public const EVAL_DEFAULT = 0;
@@ -156,26 +174,40 @@ class DOMJudgeService implements ResetInterface
         bool $onlyPublic = false,
         bool $honorCookie = false
     ): array {
-        if ($honorCookie) {
-            $contest = $this->getCurrentContest(onlyOfTeam: $onlyOfTeam, onlyPublic: $onlyPublic);
-            if ($contest) {
-                return [$contest->getExternalid() => $contest];
-            }
-        }
-
         if ($onlyPublic && isset($onlyOfTeam)) {
             throw new InvalidArgumentException('Not allowed to specify a team and requesting public only.');
         }
+        $request = $this->requestStack->getCurrentRequest();
+        $user = $onlyPublic ? $this->authService->getUser() : null;
+        $jury = $onlyPublic && $this->authService->checkRole('jury');
+        $team = $onlyPublic && $this->authService->checkRole('team');
+        $teamId = $team ? $user?->getTeam()?->getTeamid() : null;
+        $key = serialize([
+            $onlyOfTeam, $alsofuture, $onlyPublic, $honorCookie,
+            $user?->getUserid(), $jury, $team, $teamId,
+            $honorCookie ? $this->getCurrentContestCookie() : null,
+        ]);
+        if ($request !== null) {
+            $this->currentContestsCache ??= new \WeakMap();
+            $memo = $this->currentContestsCache[$request] ?? [];
+            if (isset($memo[$key])) {
+                return $memo[$key];
+            }
+        }
+        if ($honorCookie) {
+            $contest = $this->getCurrentContest(onlyOfTeam: $onlyOfTeam, onlyPublic: $onlyPublic);
+            if ($contest) {
+                return $this->cacheCurrentContests($request, $key, [$contest->getExternalid() => $contest]);
+            }
+        }
+
         $now = Utils::now();
         $qb  = $this->em->createQueryBuilder();
         $qb->select('c')->from(Contest::class, 'c', 'c.externalid');
         if (isset($onlyOfTeam)) {
             $this->filterContestsAccessibleByTeam($qb, $onlyOfTeam);
-        } elseif ($onlyPublic && !$this->authService->checkRole('jury')) {
+        } elseif ($onlyPublic && !$jury) {
             // Only users acting as a team get access to their team's contests, not e.g. a balloon runner linked to one.
-            $teamId = $this->authService->checkRole('team')
-                ? $this->authService->getUser()?->getTeam()?->getTeamid()
-                : null;
             if ($teamId === null) {
                 $qb->andWhere('c.public = 1');
             } else {
@@ -191,7 +223,22 @@ class DOMJudgeService implements ResetInterface
             $qb->andWhere('c.activatetime <= :now');
         }
 
-        return $qb->getQuery()->getResult();
+        return $this->cacheCurrentContests($request, $key, $qb->getQuery()->getResult());
+    }
+
+    /**
+     * @param Contest[] $contests
+     * @return Contest[]
+     */
+    private function cacheCurrentContests(?Request $request, string $key, array $contests): array
+    {
+        if ($request !== null) {
+            $this->currentContestsCache ??= new \WeakMap();
+            $memo = $this->currentContestsCache[$request] ?? [];
+            $memo[$key] = $contests;
+            $this->currentContestsCache[$request] = $memo;
+        }
+        return $contests;
     }
 
     /**
@@ -199,14 +246,26 @@ class DOMJudgeService implements ResetInterface
      */
     private function filterContestsAccessibleByTeam(QueryBuilder $qb, int $teamId, bool $orPublic = false): void
     {
-        $condition = 'ct.teamid = :teamid OR tct.teamid = :teamid OR c.openToAllTeams = 1';
+        // Use subqueries instead of joining the teams: joining multiplies the rows per contest
+        // by the number of teams in it, which all need to be hydrated.
+        $viaTeam = $this->em->createQueryBuilder()
+            ->select('ct_c.cid')
+            ->from(Contest::class, 'ct_c')
+            ->innerJoin('ct_c.teams', 'ct_t')
+            ->andWhere('ct_t.teamid = :teamid')
+            ->getDQL();
+        $viaCategory = $this->em->createQueryBuilder()
+            ->select('tc_c.cid')
+            ->from(Contest::class, 'tc_c')
+            ->innerJoin('tc_c.team_categories', 'tc_tc')
+            ->innerJoin('tc_tc.teams', 'tc_t')
+            ->andWhere('tc_t.teamid = :teamid')
+            ->getDQL();
+        $condition = sprintf('c.cid IN (%s) OR c.cid IN (%s) OR c.openToAllTeams = 1', $viaTeam, $viaCategory);
         if ($orPublic) {
             $condition = 'c.public = 1 OR ' . $condition;
         }
-        $qb->leftJoin('c.teams', 'ct')
-            ->leftJoin('c.team_categories', 'tc')
-            ->leftJoin('tc.teams', 'tct')
-            ->andWhere($condition)
+        $qb->andWhere($condition)
             ->setParameter('teamid', $teamId);
     }
 
