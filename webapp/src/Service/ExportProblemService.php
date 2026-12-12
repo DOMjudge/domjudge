@@ -5,6 +5,7 @@ namespace App\Service;
 use App\Entity\Contest;
 use App\Entity\ContestProblem;
 use App\Entity\Problem;
+use App\Entity\ProblemAttachment;
 use App\Entity\Submission;
 use App\Entity\SubmissionFile;
 use App\Entity\Testcase;
@@ -97,6 +98,30 @@ class ExportProblemService
             $zip->addFromString(
                 'problem.' . $problem->getProblemstatementType(),
                 $problem->getProblemstatement()
+            );
+        }
+
+        /** @var ProblemAttachment[] $attachments */
+        $attachments = $this->em->createQueryBuilder()
+            ->from(ProblemAttachment::class, 'a')
+            ->join('a.content', 'c')
+            ->select('a', 'c')
+            ->andWhere('a.problem = :problem')
+            ->setParameter('problem', $problem)
+            ->getQuery()
+            ->getResult();
+        foreach ($attachments as $attachment) {
+            $attachmentContent = $attachment->getContent();
+            if ($attachmentContent === null) {
+                continue;
+            }
+            $filename = sprintf('attachments/%s', $attachment->getName());
+            $zip->addFromString($filename, $attachmentContent->getContent());
+            $mode = $attachmentContent->isExecutable() ? '100755' : '100644';
+            $zip->setExternalAttributesName(
+                $filename,
+                ZipArchive::OPSYS_UNIX,
+                octdec($mode) << 16
             );
         }
 
