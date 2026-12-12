@@ -1078,7 +1078,7 @@ class ContestController extends AbstractRestController
     private function getContestAndCheckIfLocked(Request $request, string $cid): Contest
     {
         /** @var Contest|null $contest */
-        $contest = $this->getQueryBuilder($request, filterBeforeContest: false)
+        $contest = $this->getContestQueryBuilder(onlyActive: false, filterBeforeContest: false)
             ->andWhere(sprintf('%s = :id', $this->getIdField()))
             ->setParameter('id', $cid)
             ->getQuery()
