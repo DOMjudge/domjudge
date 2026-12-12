@@ -94,18 +94,41 @@
         </div>
     {% endif %}
 
-    {{ form_start(form) }}
-
     {% if not filenames %}
         <p class="nodata">No files in this executable.</p>
     {% else %}
-        <ul class="nav nav-tabs source-tab-nav" role="tablist">
+        <ul class="nav nav-tabs align-items-end source-tab-nav" role="tablist">
             {%- for idx, filename in filenames %}
                 <li class="nav-item">
                     <a class="nav-link {% if (selected is null and loop.first) or selected == idx %}active{% endif %}" data-bs-toggle="tab"
                        href="#source-{{ idx }}" role="tab"><code>{{ filename }}</code>{%  if (executableBits[idx]) %} <sub>x-bit</sub>{% endif %}</a>
                 </li>
             {%- endfor %}
+
+            {% if is_granted('ROLE_ADMIN') %}
+                <li class="nav-item flex-grow-1 text-end mb-1">
+                    {{ form_start(uploadForm, {'attr': {'class': 'd-inline-block'}}) }}
+                    <label class="btn btn-sm btn-primary position-relative d-inline-flex align-items-center gap-2 mb-0">
+                        <i class="fa-solid fa-file-zipper" aria-hidden="true"></i>
+                        <span>Replace with ZIP</span>
+
+                        {{ form_widget(uploadForm.archive, {
+                                attr: {
+                                    'aria-label': 'Choose ZIP file to replace executable',
+                                    'onchange': 'if (this.files.length) this.form.requestSubmit()',
+                                    'class': 'file-button'
+                                }
+                            }) }}
+                    </label>
+                    {{ form_rest(uploadForm) }}
+                    {{ form_end(uploadForm) }}
+
+                    {{ form_start(form, {'attr': {'class': 'd-inline-block'}}) }}
+                    {{ form_widget(form.submit, {'attr': {'class': 'btn-primary btn-sm'}}) }}
+                    {{ form_rest(form) }}
+                    {{ form_end(form) }}
+                </li>
+            {% endif %}
         </ul>
         <div class="tab-content source-tab flex-pass">
             {%- for idx, filename in filenames %}
@@ -133,39 +156,6 @@
                     </script>
                 </div>
             {%- endfor %}
-        </div>
-
-        <div class="row">
-            <div class="col-lg-4">
-                {{ form_widget(form) }}
-            </div>
-        </div>
-    {% endif %}
-    {{ form_end(form) }}
-
-    {% if is_granted('ROLE_ADMIN') %}
-        <div class="row">
-            <div class="col-lg-4">
-                {{ form_start(uploadForm) }}
-                <div id="execUploadForm">
-                    <div class="mb-3">
-                        <label class="btn btn-primary position-relative d-inline-flex align-items-center gap-2 mb-0">
-                            <i class="fa-solid fa-file-zipper" aria-hidden="true"></i>
-                            <span>Replace with ZIP</span>
-
-                            {{ form_widget(uploadForm.archive, {
-                                attr: {
-                                    'aria-label': 'Choose ZIP file to replace executable',
-                                    'onchange': 'if (this.files.length) this.form.requestSubmit()',
-                                    'class': 'file-button'
-                                }
-                            }) }}
-                        </label>
-                    </div>
-                    {{ form_rest(uploadForm) }}
-                </div>
-                {{ form_end(uploadForm) }}
-            </div>
         </div>
     {% endif %}
 

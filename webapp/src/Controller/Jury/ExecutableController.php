@@ -281,7 +281,7 @@ class ExecutableController extends BaseController
 
         $formBuilder = $this->createFormBuilder($data);
         if ($this->isGranted('ROLE_ADMIN')) {
-            $formBuilder->add('submit', SubmitType::class, ['label' => 'Save files']);
+            $formBuilder->add('submit', SubmitType::class, ['label' => 'Save files', 'icon' => 'fa-floppy-disk']);
         }
 
         foreach ($editorData['files'] as $idx => $content) {
