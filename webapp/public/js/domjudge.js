@@ -1258,8 +1258,8 @@ function loadSubmissions(dataElement, $displayElement) {
                 const $submissionList = $table.find('[data-submission-list]');
                 for (const submission of submissions) {
                     const $item = $itemTemplate.clone();
-                    $item.find('[data-time]').html(submission.time);
-                    $item.find('[data-language-id]').html(submission.language);
+                    $item.find('[data-time]').text(submission.time);
+                    $item.find('[data-language-id]').text(submission.language);
                     $item.find('[data-verdict]').html(submission.verdict);
                     $submissionList.append($item);
                 }
