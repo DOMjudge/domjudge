@@ -229,8 +229,10 @@ EOF;
             file_put_contents($tmpFile, $zipContent);
             $zip = new ZipArchive();
             self::assertTrue($zip->open($tmpFile));
-            self::assertNotFalse($zip->getFromName('problem.yaml'));
-            self::assertNotFalse($zip->getFromName('domjudge-problem.ini'));
+            $problemYaml = $zip->getFromName('problem.yaml');
+            self::assertNotFalse($problemYaml);
+            self::assertStringContainsString('time_limit:', $problemYaml);
+            self::assertFalse($zip->getFromName('domjudge-problem.ini'));
             $zip->close();
         } finally {
             unlink($tmpFile);
