@@ -73,8 +73,8 @@ readonly class ImportExportService
      *     problems?: list<array{
      *         id: string,
      *         label: string,
-     *         letter: string,
      *         name: string,
+     *         time_limit: float,
      *         color: string|null,
      *         rgb: string|null,
      *     }>,
@@ -89,9 +89,8 @@ readonly class ImportExportService
      *     }
      * }
      */
-    public function getContestYamlData(Contest $contest, bool $includeProblems = true): array
+    public function getContestYamlData(Contest $contest, bool $includeProblems = false): array
     {
-        // We expect contest.yaml and problemset.yaml combined into one file here.
 
         /** @var CcsApiVersion $ccsApiVersion */
         $ccsApiVersion = $this->config->get('ccs_api_version');
@@ -176,24 +175,41 @@ readonly class ImportExportService
         }
 
         if ($includeProblems) {
-            $data['problems'] = [];
-            /** @var ContestProblem $contestProblem */
-            foreach ($contest->getProblems() as $contestProblem) {
-                // Our color field can be both an HTML color name and an RGB value.
-                // If it is in RGB, we try to find the closest HTML color name.
-                $color              = $contestProblem->getColor() === null ? null : Utils::convertToColor($contestProblem->getColor());
-                $data['problems'][] = [
-                    'id' => $contestProblem->getProblem()->getExternalid(),
-                    'label' => $contestProblem->getShortname(),
-                    'letter' => $contestProblem->getShortname(),
-                    'name' => $contestProblem->getProblem()->getName(),
-                    'color' => $color ?? $contestProblem->getColor(),
-                    'rgb' => $contestProblem->getColor() === null ? null : Utils::convertToHex($contestProblem->getColor()),
-                ];
-            }
+            $data['problems'] = $this->getProblemsYamlData($contest);
         }
 
         return $data;
+    }
+
+    /**
+     * @return list<array{
+     *     id: string,
+     *     label: string,
+     *     name: string,
+     *     time_limit: float,
+     *     color: string|null,
+     *     rgb: string|null,
+     * }>
+     */
+    public function getProblemsYamlData(Contest $contest): array
+    {
+        $problems = [];
+        /** @var ContestProblem $contestProblem */
+        foreach ($contest->getProblems() as $contestProblem) {
+            // Our color field can be both an HTML color name and an RGB value.
+            // If it is in RGB, we try to find the closest HTML color name.
+            $color      = $contestProblem->getColor() === null ? null : Utils::convertToColor($contestProblem->getColor());
+            $problems[] = [
+                'id' => $contestProblem->getProblem()->getExternalid(),
+                'label' => $contestProblem->getShortname(),
+                'name' => $contestProblem->getProblem()->getName(),
+                'time_limit' => $contestProblem->getProblem()->getTimelimit(),
+                'color' => $color ?? $contestProblem->getColor(),
+                'rgb' => $contestProblem->getColor() === null ? null : Utils::convertToHex($contestProblem->getColor()),
+            ];
+        }
+
+        return $problems;
     }
 
     /**
