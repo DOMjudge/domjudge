@@ -311,6 +311,21 @@ https://icpc.io/problem-package-format/spec/2023-07-draft.html#multi-pass-valida
    Multi-pass problems cannot be combined with interactive or
    submit-answer problem types.
 
+.. _mbstring:
+
+Multibyte string detection order
+--------
+It is recommended to configure the expected character encodings in
+your PHP settings. Before displaying e.g. submissions in the web interface,
+the submissions are (re-)encoded to UTF-8. As there is no universal way
+to determine the character encoding based on its contents, you as a system
+administrator must hint on what you expect. The detection order must be specified
+in the `mbstring.detect-order` PHP setting. The currently configured detection order
+is displayed in the config checker.
+
+See also
+https://www.php.net/manual/en/mbstring.configuration.php#ini.mbstring.detect-order
+
 .. _printing:
 
 Printing
