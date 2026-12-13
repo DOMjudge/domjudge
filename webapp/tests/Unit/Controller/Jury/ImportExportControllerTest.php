@@ -173,6 +173,31 @@ observers	Observers
     }
 
     /**
+     * Test export of groups.json, organizations.json, teams.json, and accounts.json.
+     */
+    #[DataProvider('provideJsonExportLinks')]
+    public function testJsonExport(string $linkText, string $expectedId): void
+    {
+        $this->verifyPageResponse('GET', '/jury/import-export', 200);
+        $link = $this->getCurrentCrawler()->filter(sprintf('a:contains("%s")', $linkText))->link();
+        $this->client->click($link);
+
+        $response = $this->client->getInternalResponse();
+        self::assertEquals(200, $response->getStatusCode());
+        $data = json_decode($response->getContent(), true, 512, JSON_THROW_ON_ERROR);
+        self::assertIsArray($data);
+        self::assertContains($expectedId, array_column($data, 'id'));
+    }
+
+    public static function provideJsonExportLinks(): Generator
+    {
+        yield ['groups.json', 'participants'];
+        yield ['organizations.json', 'utrecht'];
+        yield ['teams.json', 'exteam'];
+        yield ['accounts.json', 'admin'];
+    }
+
+    /**
      * Test export of clarifications.html.
      */
     public function testClarificationsHtmlExport(): void
