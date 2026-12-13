@@ -319,6 +319,33 @@ class ImportExportController extends BaseController
         return $response;
     }
 
+    #[Route(path: '/export/{type<groups|organizations|teams|accounts>}.json', name: 'jury_json_export')]
+    public function exportJsonAction(string $type): Response
+    {
+        $contest = $this->dj->getCurrentContest();
+        if ($contest !== null) {
+            $endpoint = sprintf('/contests/%s/%s', $contest->getExternalid(), $type);
+        } elseif (in_array($type, ['organizations', 'teams'], true)) {
+            $endpoint = '/' . $type;
+        } else {
+            $this->addFlash('danger', 'No current contest');
+            return $this->redirectToRoute('jury_import_export');
+        }
+
+        $content = $this->dj->internalApiRequest($endpoint);
+        if ($content === null) {
+            $this->addFlash('danger', sprintf('Failed to export %s.json', $type));
+            return $this->redirectToRoute('jury_import_export');
+        }
+
+        $filename = sprintf('%s.json', $type);
+        $response = new Response($content);
+        $response->headers->set('Content-Type', 'application/json; charset=utf-8');
+        $response->headers->set('Content-Disposition', sprintf('attachment; filename="%s"', $filename));
+
+        return $response;
+    }
+
     #[Route(path: '/export/clarifications.html', name: 'jury_html_export_clarifications')]
     public function exportClarificationsHtmlAction(): Response
     {
