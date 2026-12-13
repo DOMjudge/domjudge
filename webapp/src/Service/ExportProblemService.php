@@ -38,38 +38,16 @@ class ExportProblemService
             ]);
         }
 
-        // Build up INI data.
-        $iniData = [
-            'timelimit' => $problem->getTimelimit(),
-            'special_run' => $problem->getRunExecutable()?->getExecid(),
-            'special_compare' => $problem->getCompareExecutable()?->getExecid(),
-            'color' => $contestProblem?->getColor(),
-        ];
-
-        $iniString = "";
-        foreach ($iniData as $key => $value) {
-            if (!empty($value)) {
-                $iniString .= $key . "='" . $value . "'\n";
-            }
-        }
-
-        // Build up YAML.
+        // Build up YAML using the modern ICPC Problem Package format.
         $yaml = ['name' => $problem->getName()];
         // The problem package format expects the types space separated, while
         // we keep them comma separated for display purposes.
         $yaml['type'] = str_replace(', ', ' ', $problem->getTypesAsString());
-        // Note that we keep writing the deprecated `validation` key for
-        // backwards compatibility. It cannot express every combination of
-        // types, which is exactly why the format replaced it with `type`.
-        if (!empty($problem->getCompareExecutable())) {
-            $yaml['validation'] = 'custom';
-        } elseif ($problem->isInteractiveProblem() && !empty($problem->getRunExecutable())) {
-            $yaml['validation'] = 'custom interactive';
-        }
 
         if (!empty($problem->getSpecialCompareArgs())) {
             $yaml['validator_flags'] = $problem->getSpecialCompareArgs();
         }
+        $yaml['limits']['time_limit'] = $problem->getTimelimit();
         if (!empty($problem->getMemlimit())) {
             $yaml['limits']['memory'] = (int)round($problem->getMemlimit() / 1024);
         }
@@ -91,12 +69,20 @@ class ExportProblemService
         if ($res !== true) {
             throw new ServiceUnavailableHttpException(null, 'Could not create temporary zip file.');
         }
-        $zip->addFromString('domjudge-problem.ini', $iniString);
+
+        // Only write legacy domjudge-problem.ini when a non-interactive problem
+        // uses a custom DOMjudge run executable, which cannot be expressed in problem.yaml.
+        if (!$problem->isInteractiveProblem() && $problem->getRunExecutable() !== null) {
+            $zip->addFromString(
+                'domjudge-problem.ini',
+                sprintf("special_run='%s'\n", $problem->getRunExecutable()->getExecid())
+            );
+        }
         $zip->addFromString('problem.yaml', $yamlString);
 
         if (!empty($problem->getProblemstatement())) {
             $zip->addFromString(
-                'problem.' . $problem->getProblemstatementType(),
+                'problem_statement/problem.' . $problem->getProblemstatementType(),
                 $problem->getProblemstatement()
             );
         }
