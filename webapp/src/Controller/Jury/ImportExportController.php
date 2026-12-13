@@ -12,6 +12,7 @@ use App\Form\Type\ContestExportType;
 use App\Form\Type\ContestImportType;
 use App\Form\Type\ExportResultsType;
 use App\Form\Type\JsonImportType;
+use App\Form\Type\ProblemsExportType;
 use App\Form\Type\ProblemsImportType;
 use App\Form\Type\ProblemUploadType;
 use App\Form\Type\TsvImportType;
@@ -221,6 +222,26 @@ class ImportExportController extends BaseController
             return $this->redirectToRoute('jury_import_export');
         }
 
+        $problemsExportForm = $this->createForm(ProblemsExportType::class, $currentContestFormData);
+
+        $problemsExportForm->handleRequest($request);
+
+        if ($problemsExportForm->isSubmitted() && $problemsExportForm->isValid()) {
+            /** @var Contest $contest */
+            $contest  = $problemsExportForm->get('contest')->getData();
+            $response = new StreamedResponse();
+            $response->setCallback(function () use ($contest): void {
+                echo Yaml::dump($this->importExportService->getProblemsYamlData($contest), 3);
+            });
+            $response->headers->set('Content-Type', 'application/x-yaml');
+            $response->headers->set('Content-Disposition', 'attachment; filename="problems.yaml"');
+            $response->headers->set('Content-Transfer-Encoding', 'binary');
+            $response->headers->set('Connection', 'Keep-Alive');
+            $response->headers->set('Accept-Ranges', 'bytes');
+
+            return $response;
+        }
+
         $exportResultsForm = $this->createForm(ExportResultsType::class);
 
         $exportResultsForm->handleRequest($request);
@@ -280,6 +301,7 @@ class ImportExportController extends BaseController
             'contest_export_form' => $contestExportForm,
             'contest_import_form' => $contestImportForm,
             'problems_import_form' => $problemsImportForm,
+            'problems_export_form' => $problemsExportForm,
             'export_results_form' => $exportResultsForm,
         ]);
     }

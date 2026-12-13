@@ -106,45 +106,58 @@ medals:
     bronze: 4
 scoreboard_freeze_time: '+04:00:00'
 scoreboard_freeze_duration: '1:00:00'
-problems:
-    -
-        id: hello
-        label: A
-        letter: A
-        name: 'Hello World'
-        color: mediumpurple
-        rgb: '#9486EA'
-    -
-        id: fltcmp
-        label: B
-        letter: B
-        name: 'Float special compare test'
-        color: orangered
-        rgb: '#E93603'
-    -
-        id: boolfind
-        label: C
-        letter: C
-        name: 'Boolean switch search'
-        color: saddlebrown
-        rgb: '#9B630C'
-    -
-        id: jumble
-        label: D
-        letter: D
-        name: 'Jumble words'
-        color: indigo
-        rgb: '#541298'
-    -
-        id: hangman
-        label: E
-        letter: E
-        name: Hangman
-        color: chartreuse
-        rgb: '#6f0'
 
 HEREDOC;
         yield ["demo", $yaml];
+    }
+
+    /**
+     * Test export of problems.yaml.
+     */
+    public function testProblemsExport(): void
+    {
+        $this->loadFixtures([DemoPreStartContestFixture::class]);
+        $this->verifyPageResponse('GET', '/jury/import-export', 200);
+        $this->client->submitForm('problems_export_export', ['problems_export[contest]' => 'demo']);
+        $expectedYaml = <<<'HEREDOC'
+-
+    id: hello
+    label: A
+    name: 'Hello World'
+    time_limit: 5.0
+    color: mediumpurple
+    rgb: '#9486EA'
+-
+    id: fltcmp
+    label: B
+    name: 'Float special compare test'
+    time_limit: 5.0
+    color: orangered
+    rgb: '#E93603'
+-
+    id: boolfind
+    label: C
+    name: 'Boolean switch search'
+    time_limit: 5.0
+    color: saddlebrown
+    rgb: '#9B630C'
+-
+    id: jumble
+    label: D
+    name: 'Jumble words'
+    time_limit: 5.0
+    color: indigo
+    rgb: '#541298'
+-
+    id: hangman
+    label: E
+    name: Hangman
+    time_limit: 1.0
+    color: chartreuse
+    rgb: '#6f0'
+
+HEREDOC;
+        static::assertEquals($expectedYaml, $this->client->getInternalResponse()->getContent());
     }
 
     /**
