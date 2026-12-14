@@ -173,8 +173,10 @@ touch compare.meta compare.err   # Compare runguard metadata and stderr
 
 logmsg $LOG_INFO "setting up testing (chroot) environment"
 
-# Copy the testdata input
+# Copy the testdata input and restrict it while the submission runs so
+# domjudge-run cannot read secret interactor input directly inside the chroot.
 cp "$TESTIN" "$WORKDIR/testdata.in"
+chmod 0600 "$WORKDIR/testdata.in"
 
 # shellcheck disable=SC2174
 mkdir -p -m 0711 ../../bin ../../dj-bin ../../dev
@@ -226,6 +228,8 @@ if [ $COMBINED_RUN_COMPARE -eq 0 ]; then
 	# timelimit exceeded or runtime error verdict later, the jury can
 	# still view the diff with what the submission produced.
 	logmsg $LOG_INFO "comparing output"
+
+	chmod 0644 "$WORKDIR/testdata.in"
 
 	# Copy testdata output, only after program has run
 	cp "$TESTOUT" "$WORKDIR/testdata.out"
