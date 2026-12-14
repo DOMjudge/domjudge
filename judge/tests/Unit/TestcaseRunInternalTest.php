@@ -122,9 +122,9 @@ class TestcaseRunInternalTest extends TestCase
         return $path;
     }
 
-    private function createExecutable(string $name): string
+    private function createExecutable(string $name, string $body = 'exit 0'): string
     {
-        $path = $this->createTestFile($name, "#!/bin/sh\nexit 0\n");
+        $path = $this->createTestFile($name, "#!/bin/sh\n$body\n");
         chmod($path, 0755);
         return $path;
     }
@@ -303,5 +303,125 @@ class TestcaseRunInternalTest extends TestCase
         );
 
         $this->assertEquals(Verdict::INTERNAL_ERROR, $result);
+    }
+
+    private function createNestedPassDir(string $name = 'judging/testcase00001/1'): string
+    {
+        $this->createExecutable($name . '/execdir/program', 'echo test');
+        return $this->tempDir . '/' . $name;
+    }
+
+    /**
+     * @param array<string, string|int|float> $fields
+     */
+    private function createMetaFile(string $name, array $fields): string
+    {
+        $lines = array_map(
+            static fn(string $key, string|int|float $value): string => "$key: $value",
+            array_keys($fields),
+            $fields
+        );
+        return $this->createTestFile($name, implode("\n", $lines) . "\n");
+    }
+
+    private function createInspectRunScript(string $name, string $observedFile, string $statTarget, int $exitCode = 0): string
+    {
+        $programMeta = $this->createMetaFile($name . '.program.meta', [
+            'exitcode' => 0,
+            'cpu-time' => '0.001',
+            'wall-time' => '0.001',
+            'memory-bytes' => 1024,
+            'time-result' => '',
+            'stdout-bytes' => 0,
+            'stderr-bytes' => 0,
+        ]);
+        $compareMeta = $this->createMetaFile($name . '.compare.meta', [
+            'exitcode' => 42,
+        ]);
+
+        return $this->createExecutable($name, implode("\n", [
+            "stat -c '%a' " . escapeshellarg($statTarget) . ' > ' . escapeshellarg($observedFile),
+            'cp ' . escapeshellarg($programMeta) . ' program.meta',
+            'cp ' . escapeshellarg($compareMeta) . ' compare.meta',
+            "exit $exitCode",
+        ]));
+    }
+
+    /**
+     * @param callable(): void $callback
+     */
+    private function withDummyRunpipe(callable $callback): void
+    {
+        $createdBindir = false;
+        $createdRunpipe = false;
+        if (!is_dir(BINDIR)) {
+            mkdir(BINDIR, 0755, true);
+            $createdBindir = true;
+        }
+        $runpipePath = BINDIR . '/runpipe';
+        if (!file_exists($runpipePath)) {
+            file_put_contents($runpipePath, "#!/bin/sh\nexit 0\n");
+            chmod($runpipePath, 0755);
+            $createdRunpipe = true;
+        }
+
+        try {
+            $callback();
+        } finally {
+            if ($createdRunpipe && file_exists($runpipePath)) {
+                unlink($runpipePath);
+            }
+            if ($createdBindir && is_dir(BINDIR)) {
+                @rmdir(BINDIR);
+            }
+        }
+    }
+
+    public function testRestrictsTestdataInPermissionsDuringRun(): void
+    {
+        $input = $this->createTestFile('input.in', 'secret input');
+        $output = $this->createTestFile('output.ans', 'expected output');
+
+        // Non-interactive run: testdata.in is 0600 while the submission executes.
+        $passdir = $this->createNestedPassDir('judging_std/testcase00001/1');
+        $observedStd = $this->tempDir . '/observed_testdata_std.txt';
+        $runStd = $this->createInspectRunScript('run_testdata_std.sh', $observedStd, 'testdata.in');
+        $compare = $this->createExecutable('compare.sh');
+
+        $this->callTestcaseRunInternal(
+            $input,
+            $output,
+            $this->defaultTimelimit(),
+            $passdir,
+            $runStd,
+            false,
+            $compare,
+            null
+        );
+
+        $this->assertFileExists($observedStd);
+        $this->assertSame('600', trim((string)file_get_contents($observedStd)));
+
+        // Interactive run: testdata.in is 0600 while the submission executes.
+        $this->withDummyRunpipe(function () use ($input, $output): void {
+            $passInteractive = $this->createNestedPassDir('judging_int/testcase00001/1');
+            $observedInt = $this->tempDir . '/observed_testdata_int.txt';
+            $runInt = $this->createInspectRunScript('run_testdata_int.sh', $observedInt, 'testdata.in', 42);
+
+            $result = $this->callTestcaseRunInternal(
+                $input,
+                $output,
+                $this->defaultTimelimit(),
+                $passInteractive,
+                $runInt,
+                true,
+                '',
+                null
+            );
+
+            $this->assertEquals(Verdict::CORRECT, $result);
+            $this->assertFileExists($observedInt);
+            $this->assertSame('600', trim((string)file_get_contents($observedInt)));
+        });
     }
 }

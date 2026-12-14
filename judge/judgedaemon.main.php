@@ -2090,6 +2090,12 @@ class JudgeDaemon
                 logmsg(LOG_WARNING, "Could not copy '$input' to '$realWorkdir/testdata.in'.");
                 return Verdict::INTERNAL_ERROR;
             }
+            // Restrict testdata.in while the submission runs so domjudge-run
+            // cannot read secret interactor input directly inside the chroot.
+            if (!chmod("$realWorkdir/testdata.in", 0600)) {
+                logmsg(LOG_WARNING, "Could not chmod '$realWorkdir/testdata.in' to 0600.");
+                return Verdict::INTERNAL_ERROR;
+            }
 
             foreach (['bin', 'dj-bin', 'dev'] as $dir) {
                 $actualDir = '../../' . $dir;
@@ -2226,6 +2232,11 @@ class JudgeDaemon
 
             if (!$combined_run_compare) {
                 logmsg(LOG_DEBUG, "Comparing output");
+
+                if (!chmod("$realWorkdir/testdata.in", 0644)) {
+                    logmsg(LOG_WARNING, "Could not chmod '$realWorkdir/testdata.in' to 0644.");
+                    return Verdict::INTERNAL_ERROR;
+                }
 
                 if (!copy($output, "$realWorkdir/testdata.out")) {
                     logmsg(LOG_WARNING, "Could not copy '$output' to '$realWorkdir/testdata.out'.");
