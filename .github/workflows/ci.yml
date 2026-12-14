@@ -70,6 +70,7 @@ jobs:
     uses: ./.github/workflows/unit-tests.yml
     permissions:
       checks: write
+      contents: read
 
   webstandard:
     needs: changes
