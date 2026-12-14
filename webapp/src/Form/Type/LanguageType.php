@@ -6,8 +6,10 @@ use App\Entity\Contest;
 use App\Entity\Executable;
 use App\Entity\Language;
 use App\Entity\Problem;
+use App\Service\EventLogService;
 use Doctrine\ORM\EntityRepository;
 use Symfony\Bridge\Doctrine\Form\Type\EntityType;
+use Symfony\Component\Asset\Packages;
 use Symfony\Component\Form\Extension\Core\Type\CheckboxType;
 use Symfony\Component\Form\Extension\Core\Type\CollectionType;
 use Symfony\Component\Form\Extension\Core\Type\SubmitType;
@@ -20,6 +22,11 @@ use Symfony\Component\OptionsResolver\OptionsResolver;
 class LanguageType extends AbstractExternalIdEntityType
 {
     private const TOGGLE_ATTRS = ['data-toggle' => 'toggle', 'data-size' => 'mini', 'data-on' => 'Yes', 'data-off' => 'No'];
+
+    public function __construct(EventLogService $eventLogService, private readonly Packages $assets)
+    {
+        parent::__construct($eventLogService);
+    }
 
     public function buildForm(FormBuilderInterface $builder, array $options): void
     {
@@ -44,6 +51,8 @@ class LanguageType extends AbstractExternalIdEntityType
         ]);
         $builder->add('timeFactor', TextType::class, [
             'input_group_after' => '&times;',
+            'help' => 'Be aware that different language runners have different startup times. For more information see the <a href="' . htmlspecialchars($this->assets->getUrl('doc/manual/html/config-advanced.html') . '#executables-with-a-timefactor', ENT_QUOTES, 'UTF-8') . '">manual</a>.',
+            'help_html' => true,
         ]);
         $builder->add('compileExecutable', EntityType::class, [
             'label' => 'Compile script',
