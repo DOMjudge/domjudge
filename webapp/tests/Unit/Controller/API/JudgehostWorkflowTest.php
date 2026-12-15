@@ -124,12 +124,16 @@ class JudgehostWorkflowTest extends BaseTestCase
     /**
      * @return array<int, array<string, mixed>>
      */
-    private function fetchWork(string $hostname = self::HOSTNAME): array
+    private function fetchWork(string $hostname = self::HOSTNAME, ?int $maxBatchSize = null): array
     {
+        $params = ['hostname' => $hostname];
+        if ($maxBatchSize !== null) {
+            $params['max_batchsize'] = $maxBatchSize;
+        }
         return (array)$this->request(
             'POST',
             '/judgehosts/fetch-work',
-            ['hostname' => $hostname],
+            $params,
         );
     }
 
@@ -197,12 +201,12 @@ class JudgehostWorkflowTest extends BaseTestCase
     /**
      * @param array<string, string|int> $parameters
      */
-    private function updateJudging(int $judgeTaskId, array $parameters): void
+    private function updateJudging(int $judgeTaskId, array $parameters, string $hostname = self::HOSTNAME): void
     {
         // updateJudgingAction returns void, so Symfony answers 204 No Content.
         $this->request(
             'PUT',
-            sprintf('/judgehosts/update-judging/%s/%d', self::HOSTNAME, $judgeTaskId),
+            sprintf('/judgehosts/update-judging/%s/%d', $hostname, $judgeTaskId),
             $parameters,
             204
         );
@@ -394,6 +398,40 @@ class JudgehostWorkflowTest extends BaseTestCase
             'valid' => true,
         ]);
         self::assertSame([], $remaining, 'a compile error must invalidate the remaining judge tasks');
+    }
+
+    public function testDuplicateCompileErrorLogsJudgingOnlyOnce(): void
+    {
+        $secondHost = 'second-judgehost';
+        $this->registerJudgehost(self::HOSTNAME);
+        $this->registerJudgehost($secondHost);
+        $this->addSubmission(problem: 'boolfind');
+
+        $firstTasks = $this->fetchWork(self::HOSTNAME, 1);
+        $secondTasks = $this->fetchWork($secondHost, 100);
+        self::assertNotEmpty($firstTasks);
+        self::assertNotEmpty($secondTasks);
+
+        $firstTaskId = (int)$firstTasks[0]['judgetaskid'];
+        $secondTaskId = (int)$secondTasks[0]['judgetaskid'];
+        $judgingId = $this->judgingForTask($firstTaskId)->getJudgingid();
+
+        $this->updateJudging($firstTaskId, [
+            'compile_success' => 0,
+            'output_compile' => base64_encode('syntax error'),
+            'compile_metadata' => base64_encode('meta'),
+        ]);
+        $this->updateJudging($secondTaskId, [
+            'compile_success' => 0,
+            'output_compile' => base64_encode('syntax error'),
+            'compile_metadata' => base64_encode('meta'),
+        ], $secondHost);
+
+        $em = $this->freshEm();
+        self::assertSame(1, $this->judgedCount($judgingId), 'only the first judgehost to claim the compile error logs it');
+        self::assertNull($em->getRepository(Judging::class)->find($judgingId)->getInternalError());
+        self::assertTrue($em->getRepository(Judgehost::class)->findOneBy(['hostname' => self::HOSTNAME])->getEnabled());
+        self::assertTrue($em->getRepository(Judgehost::class)->findOneBy(['hostname' => $secondHost])->getEnabled());
     }
 
     public function testJudgingIsCompletedOnceEveryRunIsReported(): void
