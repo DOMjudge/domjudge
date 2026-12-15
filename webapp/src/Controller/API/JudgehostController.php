@@ -1949,7 +1949,7 @@ class JudgehostController extends AbstractFOSRestController
         }
 
         if ($request->request->has('max_batchsize')) {
-            $max_batchsize = $request->request->get('max_batchsize');
+            $max_batchsize = $request->request->getInt('max_batchsize');
         } else {
             // Heuristically determine how to pick a good batch size.
             $numQueueTasks = $this->em->createQueryBuilder()
