@@ -954,7 +954,7 @@ class JudgehostController extends AbstractFOSRestController
             } else {
                 // Give back only the unfinished runs that this judgehost had claimed; runs
                 // that already have a result stay where they are.
-                $this->em->getConnection()->executeStatement(
+                $givenBack = $this->em->getConnection()->executeStatement(
                     'UPDATE judgetask jt
                         INNER JOIN judging_run jr ON jr.judgetaskid = jt.judgetaskid
                         SET jt.judgehostid = NULL, jt.starttime = NULL
@@ -966,6 +966,32 @@ class JudgehostController extends AbstractFOSRestController
                         'judgehostid' => $judgehost->getJudgehostid(),
                     ]
                 );
+
+                // Ensure the judging is back in the queue if valid unassigned tasks remain;
+                // getJudgetasks() deletes the QueueTask once all tasks have been handed out.
+                if ($givenBack > 0) {
+                    $minPriority = $this->em->getConnection()->fetchOne(
+                        'SELECT MIN(priority) FROM judgetask WHERE jobid = :jobid AND valid = 1 AND judgehostid IS NULL AND type = :type',
+                        ['jobid' => $judgingId, 'type' => JudgeTaskType::JUDGING_RUN]
+                    );
+                    if ($minPriority !== false && $minPriority !== null) {
+                        $queueTask = $this->em->getRepository(QueueTask::class)->findOneBy(['judging' => $judging]);
+                        if ($queueTask === null) {
+                            $submission = $judging->getSubmission();
+                            $queueTask = new QueueTask();
+                            $queueTask
+                                ->setJudging($judging)
+                                ->setPriority((int)$minPriority)
+                                ->setTeam($submission->getTeam())
+                                ->setTeamPriority((int)$submission->getSubmittime())
+                                ->setStartTime(null);
+                            $this->em->persist($queueTask);
+                        } else {
+                            $queueTask->setStartTime(null);
+                        }
+                        $this->em->flush();
+                    }
+                }
             }
 
             if ($judgehost === null) {
