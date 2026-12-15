@@ -434,7 +434,7 @@
                             </a>
                         </td>
                         <td><a href="{{ link }}">j{{ judging.judgingid }}</a></td>
-                        <td><a href="{{ link }}">{{ judging.starttime | printtime(null, submission.contest) }}</a></td>
+                        <td><a href="{{ link }}">{{ judging.starttime | printtime }}</a></td>
                         <td>
                             <a href="{{ link }}">
                                 {% if maxRunTimes[judging.judgingId] is not null %}
