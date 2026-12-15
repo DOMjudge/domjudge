@@ -1128,6 +1128,11 @@ class JudgehostController extends AbstractFOSRestController
         $judgingRun = $this->em->getRepository(JudgingRun::class)->findOneBy(['judgetaskid' => $judgeTaskId]);
         $judging = $judgingRun->getJudging();
 
+        $oldResult = $judging->getResult();
+        if ($oldResult === 'aborted' || $oldResult === Judging::RESULT_COMPILER_ERROR) {
+            return false;
+        }
+
         // Result of this judging_run has been stored. now check whether
         // we're done or if more testcases need to be judged.
 
@@ -1143,8 +1148,6 @@ class JudgehostController extends AbstractFOSRestController
             ->getQuery()
             ->getArrayResult();
         $runresults = array_column($runs, 'runresult');
-
-        $oldResult = $judging->getResult();
 
         $lazyEval = DOMJudgeService::EVAL_LAZY;
         $problem = $judging->getSubmission()->getProblem();
@@ -1180,8 +1183,8 @@ class JudgehostController extends AbstractFOSRestController
                     // Somebody else recorded a verdict in the meantime.
                     $this->em->refresh($judging);
                     $oldResult = $judging->getResult();
-                    if ($oldResult === 'aborted') {
-                        // Cancelled while we worked on it: throw away our work.
+                    if ($oldResult === 'aborted' || $oldResult === Judging::RESULT_COMPILER_ERROR) {
+                        // Cancelled or failed compilation while we worked on it: throw away our work.
                         return false;
                     }
                     // The verdict (and score) of the judgehost that got there first stands, it also
@@ -1250,12 +1253,6 @@ class JudgehostController extends AbstractFOSRestController
             // Only update if the current result is different from what we had before.
             // This should only happen when the old result was NULL.
             if ($oldResult !== $result) {
-                if ($oldResult === 'aborted') {
-                    // This judging was cancelled while we worked on it,
-                    // probably as part of a cancelled rejudging.
-                    // Throw away our work, and return that we're done.
-                    return false;
-                }
                 if ($oldResult !== null) {
                     throw new BadMethodCallException('internal bug: the evaluated result changed during judging');
                 }
