@@ -5,7 +5,6 @@ namespace App\Command;
 use App\DataTransferObject\Scoreboard\Scoreboard;
 use App\Service\Compare\ScoreboardCompareService;
 use Symfony\Component\Console\Attribute\AsCommand;
-use Symfony\Component\Serializer\SerializerInterface;
 
 /**
  * @extends AbstractCompareCommand<Scoreboard>
@@ -17,9 +16,8 @@ use Symfony\Component\Serializer\SerializerInterface;
 class CompareScoreboardCommand extends AbstractCompareCommand
 {
     public function __construct(
-        SerializerInterface $serializer,
         ScoreboardCompareService $compareService
     ) {
-        parent::__construct($serializer, $compareService);
+        parent::__construct($compareService);
     }
 }

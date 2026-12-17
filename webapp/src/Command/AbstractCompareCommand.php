@@ -10,7 +10,6 @@ use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\InputInterface;
 use Symfony\Component\Console\Output\OutputInterface;
 use Symfony\Component\Console\Style\SymfonyStyle;
-use Symfony\Component\Serializer\SerializerInterface;
 
 /**
  * @template T
@@ -21,7 +20,6 @@ abstract class AbstractCompareCommand
      * @param AbstractCompareService<T> $compareService
      */
     public function __construct(
-        protected readonly SerializerInterface $serializer,
         protected AbstractCompareService $compareService
     ) {
     }
