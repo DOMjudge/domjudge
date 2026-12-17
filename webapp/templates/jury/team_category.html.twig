@@ -57,11 +57,11 @@
     </div>
 
     {%- if is_granted('ROLE_ADMIN') -%}
-        <p>
+        <div class="button-row">
             {{ button(path('jury_team_category_edit', {'categoryId': teamCategory.categoryid}), 'Edit', 'primary', 'edit') }}
             {{ button(path('jury_team_category_delete', {'categoryId': teamCategory.categoryid}), 'Delete', 'danger', 'trash-alt', true) }}
-            {{ button(path('jury_team_category_request_remaining', {'categoryId': teamCategory.categoryid}), 'Judge remaining testcases', 'secondary', 'gavel') }}
-        </p>
+            {{ button(path('jury_team_category_request_remaining', {'categoryId': teamCategory.categoryid}), 'Judge remaining testcases', 'secondary', 'gavel', isPost=true) }}
+        </div>
     {% endif %}
 
     <h3>Teams</h3>

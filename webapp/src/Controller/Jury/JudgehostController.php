@@ -185,6 +185,7 @@ class JudgehostController extends BaseController
                     'icon' => $enableicon,
                     'title' => sprintf('%s judgehost', $enablecmd),
                     'link' => $this->generateUrl($route, ['judgehostid' => $judgehost->getJudgehostid()]),
+                    'post' => true,
                 ];
 
                 $judgehostactions[] = [
@@ -318,7 +319,7 @@ class JudgehostController extends BaseController
     }
 
     #[IsGranted('ROLE_ADMIN')]
-    #[Route(path: '/{judgehostid}/enable', name: 'jury_judgehost_enable')]
+    #[Route(path: '/{judgehostid}/enable', name: 'jury_judgehost_enable', methods: ['POST'])]
     public function enableAction(RouterInterface $router, Request $request, int $judgehostid): RedirectResponse
     {
         /** @var Judgehost $judgehost */
@@ -330,7 +331,7 @@ class JudgehostController extends BaseController
     }
 
     #[IsGranted('ROLE_ADMIN')]
-    #[Route(path: '/{judgehostid}/disable', name: 'jury_judgehost_disable')]
+    #[Route(path: '/{judgehostid}/disable', name: 'jury_judgehost_disable', methods: ['POST'])]
     public function disableAction(RouterInterface $router, Request $request, int $judgehostid): RedirectResponse
     {
         /** @var Judgehost $judgehost */

@@ -15,11 +15,11 @@
     {{ macros.table(users, table_fields) }}
 
     {% if is_granted('ROLE_ADMIN') %}
-        <p class="mt-4">
+        <div class="mt-4">
             {% include 'jury/partials/_delete_button.html.twig' with {'entities': users} %}
             {{ button(path('jury_user_add'), 'Add new user', 'primary', 'plus') }}
-            {{ button(path('jury_reset_login_status'), 'Reset login status of all team users', 'secondary', 'refresh') }}
-        </p>
+            {{ button(path('jury_reset_login_status'), 'Reset login status of all team users', 'secondary', 'refresh', isPost=true) }}
+        </div>
     {% endif %}
 {% endblock %}
 

@@ -101,7 +101,7 @@ class ProblemControllerTest extends JuryControllerTestCase
         $alertText = $crawler->filterXPath('//div[contains(@class, "alert")]')->first()->text();
         self::assertStringStartsWith('Cannot edit problem, it belongs to locked contest', $alertText);
 
-        $titles = $crawler->filterXPath('//div[@class="button-row"]')->children()->each(
+        $titles = $crawler->filter('div.button-row a[title], div.button-row button[title]')->each(
             fn(Crawler $node, $i) => $node->attr('title')
         );
         $expectedTitles = [

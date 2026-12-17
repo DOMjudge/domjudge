@@ -107,7 +107,7 @@ class QueueTaskControllerTest extends BaseTestCase
             ->getSingleResult();
         $queueTaskId = $queueTask->getQueueTaskid();
         $priority = JudgeTask::PRIORITY_HIGH;
-        $this->verifyPageResponse('GET', "/jury/queuetasks/$queueTaskId/change-priority/$priority", 302);
+        $this->verifyPageResponse('POST', "/jury/queuetasks/$queueTaskId/change-priority/$priority", 302);
 
         // Clear entity manager since we have changed the queue task priority and otherwise we would get the old data
         $this->em->clear();

@@ -70,10 +70,10 @@
                             <td>
                                 {% if data.show_button %}
                                     {% set button_label = type ~ " now" %}
-                                    {{ button(path('jury_contest_donow', {'contestId': contest.cid, 'time': type}), button_label, 'primary btn-sm timebutton') }}
+                                    {{ button(path('jury_contest_donow', {'contestId': contest.cid, 'time': type}), button_label, 'primary btn-sm timebutton', isPost=true) }}
                                 {% endif %}
                                 {% if data.extra_button is defined %}
-                                    {{ button(path('jury_contest_donow', {'contestId': contest.cid, 'time': data.extra_button.type}), data.extra_button.label, 'primary btn-sm timebutton') }}
+                                    {{ button(path('jury_contest_donow', {'contestId': contest.cid, 'time': data.extra_button.type}), data.extra_button.label, 'primary btn-sm timebutton', isPost=true) }}
                                 {% endif %}
                                 {% if type == 'finalize' %}
                                     {% if contest.finalizetime %}
@@ -440,9 +440,11 @@
                             </td>
                             <td>
                                 {% if is_granted('ROLE_ADMIN') %}
-                                    <a title="Judge remaining testcases" href="{{ path('jury_contest_problem_request_remaining', {'contestId': contest.cid, 'probId': problem.probid}) }}">
-                                        <i class="fas fa-gavel"></i>
-                                    </a>
+                                    <form action="{{ path('jury_contest_problem_request_remaining', {'contestId': contest.cid, 'probId': problem.probid}) }}" method="post" class="d-inline">
+                                        <button type="submit" class="btn btn-link p-0 border-0 align-baseline" title="Judge remaining testcases">
+                                            <i class="fas fa-gavel"></i>
+                                        </button>
+                                    </form>
                                 {% endif %}
                             </td>
                         </tr>
@@ -456,15 +458,15 @@
     <div class="button-row">
         {%- if is_granted('ROLE_ADMIN') -%}
             {% if contest.isLocked %}
-                {{ button(path('jury_contest_unlock', {'contestId': contest.cid}), 'Unlock', 'danger', 'unlock') }}
+                {{ button(path('jury_contest_unlock', {'contestId': contest.cid}), 'Unlock', 'danger', 'unlock', isPost=true) }}
             {% else %}
                 {{ button(path('jury_contest_edit', {'contestId': contest.cid}), 'Edit', 'primary', 'edit') }}
                 {{ button(path('jury_contest_delete', {'contestId': contest.cid}), 'Delete', 'danger', 'trash-alt', true) }}
-                {{ button(path('jury_contest_lock', {'contestId': contest.cid}), 'Lock', 'secondary', 'lock') }}
+                {{ button(path('jury_contest_lock', {'contestId': contest.cid}), 'Lock', 'secondary', 'lock', isPost=true) }}
             {% endif %}
-            {{ button(path('jury_contest_request_remaining', {'contestId': contest.cid}), 'Judge remaining testcases', 'secondary', 'gavel') }}
+            {{ button(path('jury_contest_request_remaining', {'contestId': contest.cid}), 'Judge remaining testcases', 'secondary', 'gavel', isPost=true) }}
         {% endif %}
-        {{ button(path('jury_contest_prefetch', {'contestId': contest.cid}), 'Heat up judgehosts with contest data', 'secondary', 'download') }}
+        {{ button(path('jury_contest_prefetch', {'contestId': contest.cid}), 'Heat up judgehosts with contest data', 'secondary', 'download', isPost=true) }}
         {% include 'jury/partials/rejudge_form.html.twig' with {table: 'contest', id: contest.cid, buttonClass: 'btn-secondary'} %}
     </div>
 

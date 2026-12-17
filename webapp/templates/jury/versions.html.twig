@@ -36,7 +36,7 @@
                                             <span class="badge text-bg-success">Canonical version</span>
                                         {% else %}
                                             <span class="badge text-bg-danger">Not canonical</span>
-                                            {{ button(path('jury_compiler_promote', {'versionId': output.versionid}), 'Mark as canonical', 'primary btn-sm', 'bookmark') }}
+                                            {{ button(path('jury_compiler_promote', {'versionId': output.versionid}), 'Mark as canonical', 'primary btn-sm', 'bookmark', isPost=true) }}
                                         {% endif %}
                                     </div>
                                     <ul class="list-group list-group-flush">
@@ -70,7 +70,7 @@
                                                 <span class="badge text-bg-success">Canonical version</span>
                                             {% else %}
                                                 <span class="badge text-bg-danger">Not canonical</span>
-                                                {{ button(path('jury_runner_promote', {'versionId': output.versionid}), 'Mark as canonical', 'primary btn-sm', 'bookmark') }}
+                                                {{ button(path('jury_runner_promote', {'versionId': output.versionid}), 'Mark as canonical', 'primary btn-sm', 'bookmark', isPost=true) }}
                                             {% endif %}
                                         </div>
                                         <ul class="list-group list-group-flush">

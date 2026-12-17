@@ -423,12 +423,7 @@
                        {% endfor %}
                     {% else %}
                         {% if not requestedOutputCount %}
-                            <a href="{{ path('request_full_debug', {'jid': selectedJudging.judgingid}) }}">
-                                <button class="btn btn-sm btn-outline-secondary" >
-                                    <i class="fas fa-upload"></i>
-                                    Retrieve Full Debug Package
-                                </button>
-                            </a>
+                            {{ button(path('request_full_debug', {'jid': selectedJudging.judgingid}), 'Retrieve Full Debug Package', 'outline-secondary btn-sm', 'upload', isPost=true) }}
                         {% endif %}
                     {% endif %}
                 &nbsp;
@@ -449,12 +444,7 @@
                 &nbsp;
                 {% if selectedJudging is null or selectedJudging.result is empty %}
                     {%- if not selectedJudging or not selectedJudging.started %}
-                        <a href="{{ path('jury_submission_create_tasks', {'submitId': submission.submitid}) }}">
-                            <button class="btn btn-sm btn-outline-secondary" >
-                                <i class="fas fa-gavel"></i>
-                                Judge submission
-                            </button>
-                        </a>
+                        {{ button(path('jury_submission_create_tasks', {'submitId': submission.submitid}), 'Judge submission', 'outline-secondary btn-sm', 'gavel', isPost=true) }}
                     {%- endif %}
                 {%- endif %}
                 </div>
@@ -694,12 +684,7 @@
                                     </button>
                                 </a>
                                 {% if runsOutput[runIdx].is_output_run_truncated_in_db %}
-                                    <a href="{{ path('request_output', {'jid': run.firstJudgingRun.judgingid, 'jrid': run.firstJudgingRun.runid}) }}">
-                                        <button class="btn btn-sm btn-outline-secondary" >
-                                            <i class="fas fa-upload"></i>
-                                            Retrieve Full Team Output
-                                        </button>
-                                    </a>
+                                    {{ button(path('request_output', {'jid': run.firstJudgingRun.judgingid, 'jrid': run.firstJudgingRun.runid}), 'Retrieve Full Team Output', 'outline-secondary btn-sm', 'upload', isPost=true) }}
                                 {% endif %}
                             {% endif %}
                         </div>
