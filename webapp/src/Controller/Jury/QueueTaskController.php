@@ -89,6 +89,7 @@ class QueueTaskController extends BaseController
                         'queueTaskId' => $queueTask->getQueueTaskid(),
                         'priority' => $priority,
                     ]),
+                    'post' => true,
                 ];
 
                 if ($priority === $queueTask->getPriority()) {
@@ -120,7 +121,7 @@ class QueueTaskController extends BaseController
         ]);
     }
 
-    #[Route(path: '/{queueTaskId}/change-priority/{priority}', name: 'jury_queue_task_change_priority')]
+    #[Route(path: '/{queueTaskId}/change-priority/{priority}', name: 'jury_queue_task_change_priority', methods: ['POST'])]
     public function changePriorityAction(int $queueTaskId, int $priority): RedirectResponse
     {
         $queueTask = $this->em->getRepository(QueueTask::class)->find($queueTaskId);

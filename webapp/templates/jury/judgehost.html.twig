@@ -55,7 +55,7 @@
                 {% set action = 'Enable' %}
                 {% set class = 'success' %}
             {%- endif -%}
-            {{ button(url, action, class, icon) }}
+            {{ button(url, action, class, icon, isPost=true) }}
             {{ button(path('jury_judgehost_delete', {'judgehostid': judgehost.judgehostid}), 'Delete judgehost', 'danger', 'trash-alt', true) }}
         {% endif %}
         {% include 'jury/partials/rejudge_form.html.twig' with {table: 'judgehost', id: judgehost.judgehostid, buttonClass: 'btn-primary'} %}

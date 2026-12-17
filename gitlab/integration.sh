@@ -263,8 +263,8 @@ set -x
 # Finalize contest so that awards appear in the feed; first freeze and end the
 # contest if that has not already been done.
 export CURLOPTS="--fail -m 30 -b $COOKIEJAR"
-curl $CURLOPTS http://localhost/domjudge/jury/contests/1/freeze/doNow || true
-curl $CURLOPTS http://localhost/domjudge/jury/contests/1/end/doNow || true
+curl $CURLOPTS -X POST http://localhost/domjudge/jury/contests/1/freeze/doNow || true
+curl $CURLOPTS -X POST http://localhost/domjudge/jury/contests/1/end/doNow || true
 curl $CURLOPTS -X POST -d 'finalize_contest[b]=0&finalize_contest[finalizecomment]=gitlab&finalize_contest[finalize]=' http://localhost/domjudge/jury/contests/1/finalize
 
 # shellcheck disable=SC2002,SC2196

@@ -325,7 +325,7 @@ class LanguageController extends BaseController
         );
     }
 
-    #[Route(path: '/{langId}/request-remaining', name: 'jury_language_request_remaining')]
+    #[Route(path: '/{langId}/request-remaining', name: 'jury_language_request_remaining', methods: ['POST'])]
     public function requestRemainingRunsWholeLanguageAction(string $langId): RedirectResponse
     {
         $language = $this->em->getRepository(Language::class)->find($langId);
