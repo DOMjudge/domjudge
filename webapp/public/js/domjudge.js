@@ -191,21 +191,6 @@ function sendNotification(title, options = {})
     }
 }
 
-var doReload = true;
-
-function reloadPage()
-{
-    if (doReload) {
-        window.location.reload();
-    }
-}
-
-function initReload(refreshtime)
-{
-    // interval is in seconds
-    setTimeout(function() { reloadPage(); }, refreshtime * 1000);
-}
-
 function collapse(x)
 {
     $(x).toggleClass('d-none');
