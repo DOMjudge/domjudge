@@ -306,10 +306,22 @@ class TwigExtension extends AbstractExtension implements GlobalsInterface
         string  $text,
         string  $type = 'primary',
         ?string $icon = null,
-        bool    $isAjaxModal = false
+        bool    $isAjaxModal = false,
+        bool    $isPost = false
     ): string {
         if ($icon) {
             $icon = sprintf('<i class="fas fa-%s"></i>&nbsp;', $icon);
+        }
+
+        if ($isPost) {
+            return sprintf(
+                '<form action="%s" method="post" class="d-inline"><button type="submit" class="btn btn-%s" title="%s">%s%s</button></form>',
+                $url,
+                $type,
+                $text,
+                $icon,
+                $text
+            );
         }
 
         if ($isAjaxModal) {

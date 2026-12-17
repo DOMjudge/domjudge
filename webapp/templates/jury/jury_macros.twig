@@ -159,10 +159,17 @@
 
                         <td>
                             {%- if action %}
-
-                                <a {% if action.disabled is defined and action.disabled %}class="disabled"{% endif %} {% if action.link is defined %}href="{{ action.link }}"{% endif %} title="{{ action.title }}" {% if action.ajaxModal is defined and action.ajaxModal %}data-ajax-modal{% endif %}>
-                                    <i class="fas fa-{{ action.icon }}"></i>
-                                </a>
+                                {%- if action.post is defined and action.post and action.link is defined and not (action.disabled is defined and action.disabled) %}
+                                    <form action="{{ action.link }}" method="post" class="d-inline">
+                                        <button type="submit" class="btn btn-link p-0 border-0 align-baseline" title="{{ action.title }}">
+                                            <i class="fas fa-{{ action.icon }}"></i>
+                                        </button>
+                                    </form>
+                                {%- else %}
+                                    <a {% if action.disabled is defined and action.disabled %}class="disabled"{% endif %} {% if action.link is defined %}href="{{ action.link }}"{% endif %} title="{{ action.title }}" {% if action.ajaxModal is defined and action.ajaxModal %}data-ajax-modal{% endif %}>
+                                        <i class="fas fa-{{ action.icon }}"></i>
+                                    </a>
+                                {%- endif %}
                             {%- endif %}
 
                         </td>
