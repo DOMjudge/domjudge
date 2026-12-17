@@ -6,8 +6,7 @@
 |------------------| ------------------ |-----------------------|
 | main branch      | :warning:          | 8.2-                  |
 | 9.0.x            | :white_check_mark: | 8.1-8.4               |
-| 8.3.x            | :white_check_mark: | 8.1-8.3               |
-| < 8.3            | :x:                | :x:                   |
+| < 9.0            | :x:                | :x:                   |
 
 ## Reporting a Vulnerability
 
