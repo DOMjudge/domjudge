@@ -5,7 +5,6 @@ namespace App\Command;
 use App\DataTransferObject\Award;
 use App\Service\Compare\AwardCompareService;
 use Symfony\Component\Console\Attribute\AsCommand;
-use Symfony\Component\Serializer\SerializerInterface;
 
 /**
  * @extends AbstractCompareCommand<Award[]>
@@ -17,9 +16,8 @@ use Symfony\Component\Serializer\SerializerInterface;
 class CompareAwardsCommand extends AbstractCompareCommand
 {
     public function __construct(
-        SerializerInterface $serializer,
         AwardCompareService $compareService
     ) {
-        parent::__construct($serializer, $compareService);
+        parent::__construct($compareService);
     }
 }
