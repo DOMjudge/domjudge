@@ -2,6 +2,7 @@
 
 namespace App\Tests\Unit\Controller\API;
 
+use App\Doctrine\DBAL\Types\JudgeTaskType;
 use App\Entity\Contest;
 use App\Entity\InternalError;
 use App\Entity\JudgeTask;
@@ -9,6 +10,7 @@ use App\Entity\Judgehost;
 use App\Entity\Judging;
 use App\Entity\JudgingRun;
 use App\Entity\JudgingRunPass;
+use App\Entity\Language;
 use App\Entity\Problem;
 use App\Entity\QueueTask;
 use App\Entity\Rejudging;
@@ -16,6 +18,7 @@ use App\Entity\Submission;
 use App\Entity\SubmissionSource;
 use App\Entity\Team;
 use App\Entity\Version;
+use App\Service\DOMJudgeService;
 use App\Service\RejudgingService;
 use App\Service\SubmissionService;
 use App\Tests\StatementHook\StatementHookMiddleware;
@@ -836,5 +839,44 @@ class JudgehostWorkflowTest extends BaseTestCase
 
         self::assertCount(1, $active, 'exactly one version stays active per judgehost and language');
         self::assertSame('gcc 14.1.0', $active[0]->getCompilerVersion());
+    }
+
+    public function testConfigCheckVersionWorkflowWithoutSubmission(): void
+    {
+        $this->registerJudgehost();
+
+        $em = $this->freshEm();
+        /** @var Language $cLang */
+        $cLang = $em->getRepository(Language::class)->findOneBy(['externalid' => 'c']);
+        $cLang->setAllowSubmit(true)->setAllowJudge(true)->setCompilerVersionCommand('gcc --version');
+        $em->flush();
+
+        self::assertGreaterThanOrEqual(1, self::getContainer()->get(DOMJudgeService::class)->scheduleVersionChecks());
+
+        $tasks = $this->fetchWork();
+        self::assertNotEmpty($tasks);
+        self::assertSame(JudgeTaskType::CONFIG_CHECK, $tasks[0]['type']);
+        self::assertNull($tasks[0]['submitid'] ?? null);
+
+        $cTaskId = null;
+        foreach ($tasks as $task) {
+            if ((json_decode((string)($task['compile_config'] ?? ''), true)['langid'] ?? null) === $cLang->getLangid()) {
+                $cTaskId = (int)$task['judgetaskid'];
+                break;
+            }
+        }
+        self::assertNotNull($cTaskId);
+
+        $commands = $this->request('GET', sprintf('/judgehosts/get_version_commands/%d', $cTaskId));
+        self::assertSame('gcc --version', $commands['compiler_version_command'] ?? null);
+
+        $this->request('PUT', sprintf('/judgehosts/check_versions/%d', $cTaskId), [
+            'hostname' => self::HOSTNAME,
+            'compiler' => base64_encode('gcc 14.2.0'),
+        ]);
+
+        $version = $this->freshEm()->getRepository(JudgeTask::class)->find($cTaskId)->getVersion();
+        self::assertNotNull($version);
+        self::assertSame('gcc 14.2.0', $version->getCompilerVersion());
     }
 }

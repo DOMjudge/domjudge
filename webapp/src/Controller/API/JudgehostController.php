@@ -16,6 +16,7 @@ use App\Entity\JudgingRun;
 use App\Entity\JudgingRunOutput;
 use App\Entity\JudgingRunPass;
 use App\Entity\JudgingRunPassOutput;
+use App\Entity\Language;
 use App\Entity\QueueTask;
 use App\Entity\Rejudging;
 use App\Entity\Submission;
@@ -1477,6 +1478,24 @@ class JudgehostController extends AbstractFOSRestController
         };
     }
 
+    private function getLanguageForJudgeTask(JudgeTask $judgeTask): ?Language
+    {
+        $submission = $judgeTask->getSubmission();
+        if ($submission !== null) {
+            return $submission->getLanguage();
+        }
+
+        $compileConfig = $judgeTask->getCompileConfig();
+        if ($compileConfig !== null) {
+            $config = Utils::jsonDecode($compileConfig);
+            if (is_array($config) && isset($config['langid'])) {
+                return $this->em->getRepository(Language::class)->find($config['langid']);
+            }
+        }
+
+        return null;
+    }
+
     /**
      * Get version commands for a given compile script.
      *
@@ -1503,12 +1522,10 @@ class JudgehostController extends AbstractFOSRestController
             throw new BadRequestHttpException('Unknown judge task with id ' . $judgetaskid);
         }
 
-        $submission = $judgeTask->getSubmission();
-        if (!$submission) {
-            throw new HttpException(500, 'Unknown submission for judge task ' . $judgetaskid);
+        $language = $this->getLanguageForJudgeTask($judgeTask);
+        if (!$language) {
+            throw new HttpException(500, 'Unknown language for judge task ' . $judgetaskid);
         }
-
-        $language = $submission->getLanguage();
 
         $ret = [];
         if (!empty($language->getCompilerVersionCommand())) {
@@ -1566,12 +1583,10 @@ class JudgehostController extends AbstractFOSRestController
             throw new BadRequestHttpException('Unknown judge task with id ' . $judgetaskid);
         }
 
-        $submission = $judgeTask->getSubmission();
-        if (!$submission) {
-            throw new BadRequestHttpException('Unknown submission for judge task ' . $judgetaskid);
+        $language = $this->getLanguageForJudgeTask($judgeTask);
+        if (!$language) {
+            throw new BadRequestHttpException('Unknown language for judge task ' . $judgetaskid);
         }
-
-        $language = $submission->getLanguage();
 
         $hostname = $request->request->get('hostname');
         $judgehost = $this->em->getRepository(Judgehost::class)->findOneBy(['hostname' => $hostname]);
@@ -1727,7 +1742,7 @@ class JudgehostController extends AbstractFOSRestController
 
         if ($versionMismatch !== null) {
             $judgingId = $judgeTask->getJobId();
-            $judging = $this->em->getRepository(Judging::class)->find($judgingId);
+            $judging = $judgingId !== null ? $this->em->getRepository(Judging::class)->find($judgingId) : null;
 
             $mismatchDescParts = [];
             foreach ($versionMismatch as $type => $details) {
@@ -1799,6 +1814,28 @@ class JudgehostController extends AbstractFOSRestController
         }
 
         return [];
+    }
+
+    /**
+     * Schedule version check tasks on all available judgehosts for all enabled languages.
+     *
+     * @return array{scheduled: int}
+     */
+    #[IsGranted('ROLE_ADMIN')]
+    #[Rest\Post(path: '/check-versions')]
+    #[OA\Response(
+        response: 200,
+        description: 'Number of version check judge tasks scheduled.',
+        content: new OA\JsonContent(
+            properties: [
+                new OA\Property(property: 'scheduled', type: 'integer'),
+            ],
+            type: 'object'
+        )
+    )]
+    public function triggerVersionChecksAction(): array
+    {
+        return ['scheduled' => $this->dj->scheduleVersionChecks()];
     }
 
     /**
@@ -2088,27 +2125,28 @@ class JudgehostController extends AbstractFOSRestController
             }
         }
 
-        // TODO: Dedup with the code from above.
-        // If there's no judging work to do, let's check if we need to prefetch things.
-        /** @var JudgeTask[] $judgetasks */
-        $judgetasks = $this->em
-            ->createQueryBuilder()
-            ->from(JudgeTask::class, 'jt')
-            ->select('jt')
-            ->andWhere('jt.judgehost = :judgehost')
-            ->andWhere('jt.starttime IS NULL')
-            ->andWhere('jt.valid = 1')
-            ->andWhere('jt.type = :type')
-            ->setParameter('judgehost', $judgehost)
-            ->setParameter('type', JudgeTaskType::PREFETCH)
-            ->addOrderBy('jt.priority')
-            ->addOrderBy('jt.judgetaskid')
-            // TODO: is 50 a good value here?
-            ->setMaxResults(50)
-            ->getQuery()
-            ->getResult();
-        if (!empty($judgetasks)) {
-            return $this->serializeJudgeTasks($judgetasks, $judgehost);
+        // If there's no judging work to do, check for config checks (e.g. version checks) or prefetch tasks.
+        foreach ([JudgeTaskType::CONFIG_CHECK, JudgeTaskType::PREFETCH] as $idleTaskType) {
+            /** @var JudgeTask[] $judgetasks */
+            $judgetasks = $this->em
+                ->createQueryBuilder()
+                ->from(JudgeTask::class, 'jt')
+                ->select('jt')
+                ->andWhere('jt.judgehost = :judgehost')
+                ->andWhere('jt.starttime IS NULL')
+                ->andWhere('jt.valid = 1')
+                ->andWhere('jt.type = :type')
+                ->setParameter('judgehost', $judgehost)
+                ->setParameter('type', $idleTaskType)
+                ->addOrderBy('jt.priority')
+                ->addOrderBy('jt.judgetaskid')
+                // TODO: is 50 a good value here?
+                ->setMaxResults(50)
+                ->getQuery()
+                ->getResult();
+            if (!empty($judgetasks)) {
+                return $this->serializeJudgeTasks($judgetasks, $judgehost);
+            }
         }
 
         return [];
