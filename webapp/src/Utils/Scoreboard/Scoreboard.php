@@ -239,13 +239,6 @@ class Scoreboard
             // The numberOfPoints summary is useful only if they're all 1-point problems.
             $sortOrder = $teamScore->team->getSortorder();
             $this->summary->addNumberOfPoints($sortOrder, $teamScore->numPoints);
-            $teamAffiliation = $teamScore->team->getAffiliation();
-            if ($teamAffiliation) {
-                $this->summary->incrementAffiliationValue($teamAffiliation->getAffilid());
-                if ($teamAffiliation->getCountry()) {
-                    $this->summary->incrementCountryValue($teamAffiliation->getCountry());
-                }
-            }
 
             // Loop over the problems
             foreach ($this->problems as $contestProblem) {

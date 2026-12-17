@@ -9,12 +9,6 @@ class Summary
     /** @var int[] */
     protected array $numberOfPoints = [];
 
-    /** @var int[] */
-    protected array $affiliations = [];
-
-    /** @var int[] */
-    protected array $countries = [];
-
     /** @var ProblemSummary[] */
     protected array $problems = [];
 
@@ -39,38 +33,6 @@ class Summary
             $this->numberOfPoints[$sortorder] = 0;
         }
         $this->numberOfPoints[$sortorder] += $numberOfPoints;
-    }
-
-    /**
-     * @return int[]
-     */
-    public function getAffiliations(): array
-    {
-        return $this->affiliations;
-    }
-
-    public function incrementAffiliationValue(int $affiliationId): void
-    {
-        if (!isset($this->affiliations[$affiliationId])) {
-            $this->affiliations[$affiliationId] = 0;
-        }
-        $this->affiliations[$affiliationId]++;
-    }
-
-    /**
-     * @return int[]
-     */
-    public function getCountries(): array
-    {
-        return $this->countries;
-    }
-
-    public function incrementCountryValue(string $country): void
-    {
-        if (!isset($this->countries[$country])) {
-            $this->countries[$country] = 0;
-        }
-        $this->countries[$country]++;
     }
 
     /**
