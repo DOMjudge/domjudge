@@ -13,10 +13,6 @@
 #define FDREDIR_NONE -1
 #define FDREDIR_PIPE -2
 
-/* Define wrapper around true function '_alert' to allow passing
- * LIBDIR as defined in calling program. */
-#define alert(msgtype,description) _alert(LIBDIR,msgtype,description)
-
 int execute(const std::string& cmd, const std::vector<std::string>& args,
             std::array<int, 3>& stdio_fd, bool err2out);
 /* Execute a subprocess using fork and execvp and optionally perform
