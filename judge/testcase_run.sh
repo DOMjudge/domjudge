@@ -191,12 +191,16 @@ fi
 # Run the solution program (within a restricted environment):
 logmsg $LOG_INFO "running program"
 
+# Create feedback/ with mode 0700 while the submission runs so domjudge-run
+# cannot read interactive validator output directly inside the chroot.
+mkdir -m 0700 "$WORKDIR/feedback"
+chmod 0700 "$WORKDIR/feedback"
+
 RUNARGS="testdata.in program.out"
 if [ $COMBINED_RUN_COMPARE -eq 1 ]; then
 	# A combined run and compare script may now already need the
 	# feedback directory, and perhaps access to the test answers (but
 	# only the original that lives outside the chroot).
-	mkdir feedback
 	RUNARGS="$RUNARGS $TESTOUT compare.meta feedback"
 fi
 
@@ -228,9 +232,8 @@ if [ $COMBINED_RUN_COMPARE -eq 0 ]; then
 	logmsg $LOG_DEBUG "starting compare script '$COMPARE_SCRIPT'"
 
 	exitcode=0
-	# Create dir for feedback files and make it writable for $RUNUSER
-	mkdir feedback
-	chmod a+w feedback
+	# Restore access on feedback/ and make it writable for $RUNUSER
+	chmod 0777 "$WORKDIR/feedback"
 
 	runcheck $GAINROOT "$RUNGUARD" ${DEBUG:+-v} $CPUSET_OPT -u "$RUNUSER" -g "$RUNGROUP" \
 		-m $SCRIPTMEMLIMIT -t $SCRIPTTIMELIMIT --no-core \
