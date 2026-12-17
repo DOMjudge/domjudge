@@ -832,7 +832,7 @@ class SubmissionController extends BaseController
         return $this->render('jury/submission.html.twig', $twigData);
     }
 
-    #[Route(path: '/request-full-debug/{jid}', name: 'request_full_debug')]
+    #[Route(path: '/request-full-debug/{jid}', name: 'request_full_debug', methods: ['POST'])]
     public function requestFullDebug(Request $request, Judging $jid): RedirectResponse
     {
         $submission = $jid->getSubmission();
@@ -879,7 +879,7 @@ class SubmissionController extends BaseController
         return Utils::streamAsBinaryFile(file_get_contents($debugPackage->getFilename()), $name);
     }
 
-    #[Route(path: '/request-output/{jid}/{jrid}/{pass}', name: 'request_output')]
+    #[Route(path: '/request-output/{jid}/{jrid}/{pass}', name: 'request_output', methods: ['POST'])]
     public function requestOutput(Request $request, Judging $jid, JudgingRun $jrid, int $pass = 1): RedirectResponse
     {
         $submission = $jid->getSubmission();
@@ -1510,7 +1510,7 @@ class SubmissionController extends BaseController
         return null;
     }
 
-    #[Route(path: '/contests/{contestId}/submissions/{submitId}/create-tasks', name: 'jury_submission_create_tasks')]
+    #[Route(path: '/contests/{contestId}/submissions/{submitId}/create-tasks', name: 'jury_submission_create_tasks', methods: ['POST'])]
     public function createJudgeTasks(string $contestId, string $submitId): RedirectResponse
     {
         $contest = $this->dj->getContestByExternalId($contestId);

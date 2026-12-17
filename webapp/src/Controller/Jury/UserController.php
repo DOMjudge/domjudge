@@ -376,7 +376,7 @@ class UserController extends BaseController
     }
 
     #[IsGranted('ROLE_ADMIN')]
-    #[Route(path: '/reset_login_status', name: 'jury_reset_login_status', priority: 1)]
+    #[Route(path: '/reset_login_status', name: 'jury_reset_login_status', methods: ['POST'], priority: 1)]
     public function resetTeamLoginStatus(Request $request): Response
     {
         /** @var Role $teamRole */

@@ -22,7 +22,7 @@
                     {% else %}
                         <span class="badge text-bg-danger">Not canonical</span>
                         {% if is_granted('ROLE_ADMIN') %}
-                            {{ button(path('jury_' ~ type ~ '_promote', {'versionId': output.versionid}), 'Mark as canonical', 'primary btn-sm', 'bookmark') }}
+                            {{ button(path('jury_' ~ type ~ '_promote', {'versionId': output.versionid}), 'Mark as canonical', 'primary btn-sm', 'bookmark', isPost=true) }}
                         {% endif %}
                     {% endif %}
                 </div>

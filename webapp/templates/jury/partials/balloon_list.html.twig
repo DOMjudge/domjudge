@@ -54,14 +54,14 @@
                     <td>
                         {%- if balloon.data.done -%}
                             {%- set link = path('jury_balloons_setundone', {contestId: contestId, balloonId: balloon.data.balloonid}) %}
-                            <a href="{{ link }}" title="mark balloon as undone">
+                            <button type="submit" formaction="{{ link }}" formmethod="post" class="btn btn-link p-0 border-0 align-baseline" title="mark balloon as undone">
                                 <i class="fas fa-undo"></i>
-                            </a>
+                            </button>
                         {%- else -%}
                             {%- set link = path('jury_balloons_setdone', {contestId: contestId, balloonId: balloon.data.balloonid}) %}
-                            <a href="{{ link }}" title="mark balloon as done">
+                            <button type="submit" formaction="{{ link }}" formmethod="post" class="btn btn-link p-0 border-0 align-baseline" title="mark balloon as done">
                                 <i class="fas fa-running"></i>
-                            </a>
+                            </button>
                         {%- endif -%}
                     </td>
                     <td>

@@ -706,7 +706,7 @@ class ContestController extends BaseController
         ]);
     }
 
-    #[Route(path: '/{contestId}/prefetch', name: 'jury_contest_prefetch')]
+    #[Route(path: '/{contestId}/prefetch', name: 'jury_contest_prefetch', methods: ['POST'])]
     public function prefetchAction(Request $request, string $contestId): Response
     {
         $contest  = $this->em->getRepository(Contest::class)->findByExternalId($contestId);
@@ -852,7 +852,7 @@ class ContestController extends BaseController
     }
 
     #[IsGranted('ROLE_ADMIN')]
-    #[Route(path: '/{contestId}/{time}/doNow', name: 'jury_contest_donow')]
+    #[Route(path: '/{contestId}/{time}/doNow', name: 'jury_contest_donow', methods: ['POST'])]
     public function doNowAction(Request $request, string $contestId, string $time): Response
     {
         $times         = ['activate', 'start', 'freeze', 'end', 'unfreeze', 'finalize', 'deactivate'];
@@ -947,7 +947,7 @@ class ContestController extends BaseController
         return $this->redirectToRoute('jury_contests');
     }
 
-    #[Route(path: '/{contestId}/request-remaining', name: 'jury_contest_request_remaining')]
+    #[Route(path: '/{contestId}/request-remaining', name: 'jury_contest_request_remaining', methods: ['POST'])]
     public function requestRemainingRunsWholeContestAction(string $contestId): RedirectResponse
     {
         $contest = $this->em->getRepository(Contest::class)->findByExternalId($contestId);
@@ -958,7 +958,7 @@ class ContestController extends BaseController
         return $this->redirectToRoute('jury_contest', ['contestId' => $contestId]);
     }
 
-    #[Route(path: '/{contestId}/problems/{probId}/request-remaining', name: 'jury_contest_problem_request_remaining')]
+    #[Route(path: '/{contestId}/problems/{probId}/request-remaining', name: 'jury_contest_problem_request_remaining', methods: ['POST'])]
     public function requestRemainingRunsContestProblemAction(string $contestId, string $probId): RedirectResponse
     {
         $contestProblem = $this->em->getRepository(ContestProblem::class)->findByProblemAndContest($contestId, $probId);
@@ -1012,14 +1012,14 @@ class ContestController extends BaseController
     }
 
     #[IsGranted('ROLE_ADMIN')]
-    #[Route(path: '/{contestId}/lock', name: 'jury_contest_lock')]
+    #[Route(path: '/{contestId}/lock', name: 'jury_contest_lock', methods: ['POST'])]
     public function lockAction(Request $request, string $contestId): Response
     {
         return $this->doLock($contestId, true);
     }
 
     #[IsGranted('ROLE_ADMIN')]
-    #[Route(path: '/{contestId}/unlock', name: 'jury_contest_unlock')]
+    #[Route(path: '/{contestId}/unlock', name: 'jury_contest_unlock', methods: ['POST'])]
     public function unlockAction(Request $request, string $contestId): Response
     {
         return $this->doLock($contestId, false);

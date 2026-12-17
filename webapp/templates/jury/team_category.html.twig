@@ -119,7 +119,7 @@
             {{ button(path('jury_team_category_edit', {'categoryId': teamCategory.externalid}), 'Edit', 'primary', 'edit') }}
             {{ button(path('jury_team_category_delete', {'categoryId': teamCategory.externalid}), 'Delete', 'danger', 'trash-alt', true) }}
             {% if current_contest %}
-                {{ button(path('jury_team_category_request_remaining', {'categoryId': teamCategory.externalid}), 'Judge remaining testcases', 'secondary', 'gavel') }}
+                {{ button(path('jury_team_category_request_remaining', {'categoryId': teamCategory.externalid}), 'Judge remaining testcases', 'secondary', 'gavel', isPost=true) }}
             {% endif %}
         {% endif %}
     </div>
