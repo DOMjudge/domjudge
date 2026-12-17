@@ -217,17 +217,21 @@
                     <strong>Problem runtime analytics</strong>
                 </div>
                 <div class="card-body">
-                    <p class="mb-2">
+                    <div class="mb-2">
                         You probably want to <a href="{{ path('jury_contest', {'contestId': contestId }) }}">rejudge</a>
                         all submissions with a reasonable overshoot and
                         {%- if not is_granted('ROLE_ADMIN') %} let an admin {% endif %}
                         judge the
-                        {%- if is_granted('ROLE_ADMIN') %}<a href="{{ path('jury_contest_request_remaining', {'contestId': contestId}) }}">{% endif %}
-                          remaining testcases
-                        {%- if is_granted('ROLE_ADMIN') %}</a>{% endif %}.
+                        {% if is_granted('ROLE_ADMIN') -%}
+                            <form action="{{ path('jury_contest_request_remaining', {'contestId': contestId}) }}" method="post" class="d-inline">
+                                <button type="submit" class="btn btn-link p-0 border-0 align-baseline">remaining testcases</button>
+                            </form>
+                        {%- else -%}
+                            remaining testcases
+                        {%- endif %}.
                         After this compare the maximum runtime for <code>Accepted</code>
                         solutions and tune those against expected <code>Time Limit Exceeded</code> solutions.
-                    </p>
+                    </div>
                     <div class="d-flex flex-wrap gap-1">
                         {% for p in problems %}
                             {% set link = path('analysis_problem', {'probid': p.externalId, 'view': 'hidden'}) %}

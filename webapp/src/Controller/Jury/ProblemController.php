@@ -731,7 +731,7 @@ class ProblemController extends BaseController
     }
 
     #[IsGranted('ROLE_ADMIN')]
-    #[Route(path: '/{probId}/testcases/{rank<\d+>}/move/{direction<up|down>}', name: 'jury_problem_testcase_move')]
+    #[Route(path: '/{probId}/testcases/{rank<\d+>}/move/{direction<up|down>}', name: 'jury_problem_testcase_move', methods: ['POST'])]
     public function moveTestcaseAction(string $probId, int $rank, string $direction): Response
     {
         $problem = $this->em->getRepository(Problem::class)->findByExternalId($probId);
@@ -1008,7 +1008,7 @@ class ProblemController extends BaseController
     }
 
     #[IsGranted('ROLE_ADMIN')]
-    #[Route(path: '/{testcaseId<\d+>}/delete_testcase', name: 'jury_testcase_delete')]
+    #[Route(path: '/{testcaseId<\d+>}/delete_testcase', name: 'jury_testcase_delete', methods: ['POST'])]
     public function deleteTestcaseAction(Request $request, int $testcaseId): Response
     {
         $testcase = $this->em->getRepository(Testcase::class)->find($testcaseId);
@@ -1062,7 +1062,7 @@ class ProblemController extends BaseController
         ]);
     }
 
-    #[Route(path: '/{probId}/request-remaining', name: 'jury_problem_request_remaining')]
+    #[Route(path: '/{probId}/request-remaining', name: 'jury_problem_request_remaining', methods: ['POST'])]
     public function requestRemainingRunsWholeProblemAction(string $probId): RedirectResponse
     {
         $problem = $this->em->getRepository(Problem::class)->findByExternalId($probId);
