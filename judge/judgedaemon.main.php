@@ -2147,11 +2147,22 @@ class JudgeDaemon
                 $run_runpath,
                 'testdata.in', 'program.out'
             ];
+            // Ensure feedback/ exists (in multi-pass problems it may already have been
+            // copied from the previous pass) and restrict it to 0700 while the submission
+            // runs so domjudge-run cannot read interactive validator output or prior-pass files.
+            if (!is_dir("$realWorkdir/feedback") && !mkdir("$realWorkdir/feedback", 0700, true)) {
+                logmsg(LOG_WARNING, "Could not create '$realWorkdir/feedback'.");
+                return Verdict::INTERNAL_ERROR;
+            }
+            if (!chmod("$realWorkdir/feedback", 0700)) {
+                logmsg(LOG_WARNING, "Could not chmod '$realWorkdir/feedback' to 0700.");
+                return Verdict::INTERNAL_ERROR;
+            }
+
             if ($combined_run_compare) {
                 // A combined run and compare script may now already need the
                 // feedback directory, and perhaps access to the test answers (but
                 // only the original that lives outside the chroot).
-                mkdir('feedback', 0755, true);
                 array_push($run_args, "$output", 'compare.meta', 'feedback');
             }
 
@@ -2245,17 +2256,15 @@ class JudgeDaemon
 
                 logmsg(LOG_DEBUG, "Starting compare script '" . $compare_runpath ."'");
 
-                if (!is_dir('feedback')) {
-                    if (!mkdir('feedback', 0777, true)) {
-                        logmsg(LOG_WARNING, "Could not create 'feedback'.");
-                        return Verdict::INTERNAL_ERROR;
-                    }
-                }
                 // We need to set permissions explicitly for two reasons:
                 // `umask` might block them from being 0777, and for multi-pass problems there is the implicit contract
                 // of keeping files around between passes. This is ugly, but what the spec currently dictates.
-                // go+w: add the group- and other-write bits (0022) so the
-                // compare script (running as a different user) can write here.
+                // Restore group/other access on feedback/ itself (locked to 0700 while the submission ran),
+                // then add go+w (0022) recursively so the compare script (running as a different user) can write here.
+                if (!chmod("$realWorkdir/feedback", 0777)) {
+                    logmsg(LOG_WARNING, "Could not chmod 'feedback' to 0777.");
+                    return Verdict::INTERNAL_ERROR;
+                }
                 if (!$this->chmodRecursive("$realWorkdir/feedback", 0022, 0)) {
                     logmsg(LOG_WARNING, "Could not chmod 'feedback' to go+w.");
                     return Verdict::INTERNAL_ERROR;

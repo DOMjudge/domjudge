@@ -424,4 +424,67 @@ class TestcaseRunInternalTest extends TestCase
             $this->assertSame('600', trim((string)file_get_contents($observedInt)));
         });
     }
+
+    /**
+     * @return array<string, array{0: bool, 1: bool, 2: int}>
+     */
+    public static function feedbackPermissionProvider(): array
+    {
+        return [
+            'non-interactive first pass' => [false, false, 0755],
+            'non-interactive multi-pass' => [false, true, 0755],
+            'interactive first pass' => [true, false, 0700],
+            'interactive multi-pass' => [true, true, 0700],
+        ];
+    }
+
+    /**
+     * @dataProvider feedbackPermissionProvider
+     */
+    public function testRestrictsFeedbackPermissionsDuringRun(
+        bool $interactive,
+        bool $preexistingFeedback,
+        int $expectedPostPerms
+    ): void {
+        $input = $this->createTestFile('input.in', 'secret input');
+        $output = $this->createTestFile('output.ans', 'expected output');
+        $passdir = $this->createNestedPassDir();
+        if ($preexistingFeedback) {
+            mkdir($passdir . '/feedback', 0755, true);
+            file_put_contents($passdir . '/feedback/prev.txt', 'previous pass feedback');
+            chmod($passdir . '/feedback/prev.txt', 0644);
+        }
+
+        $observed = $this->tempDir . '/observed_feedback.txt';
+        $run = $this->createInspectRunScript('run_feedback.sh', $observed, 'feedback', $interactive ? 42 : 0);
+        $compare = $interactive ? '' : $this->createExecutable('compare.sh');
+
+        $result = null;
+        $invoke = function () use (&$result, $input, $output, $passdir, $run, $interactive, $compare): void {
+            $result = $this->callTestcaseRunInternal(
+                $input,
+                $output,
+                $this->defaultTimelimit(),
+                $passdir,
+                $run,
+                $interactive,
+                $compare,
+                null
+            );
+        };
+        if ($interactive) {
+            $this->withDummyRunpipe($invoke);
+            $this->assertEquals(Verdict::CORRECT, $result);
+        } else {
+            $invoke();
+        }
+
+        $this->assertFileExists($observed);
+        $this->assertSame('700', trim((string)file_get_contents($observed)));
+
+        // Re-enable traverse on $passdir (locked to 0700 in finally) to inspect post-run feedback/.
+        chmod($passdir, 0755);
+        clearstatcache(true);
+        $this->assertSame($expectedPostPerms, fileperms($passdir . '/feedback') & 0777);
+    }
 }
