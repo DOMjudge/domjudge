@@ -17,3 +17,9 @@ framework:
         # Namespaced pools use the above "app" backend by default
         #pools:
             #my.dedicated.cache: null
+
+        pools:
+            # Rendered scoreboards shared between viewers, see App\Service\ScoreboardRenderCache.
+            # Bodies and locks use the local filesystem; supported for a single webserver only.
+            scoreboard.cache:
+                adapter: cache.adapter.filesystem

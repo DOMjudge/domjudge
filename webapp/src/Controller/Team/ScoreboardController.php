@@ -47,7 +47,7 @@ class ScoreboardController extends BaseController
         parent::__construct($em, $eventLogService, $dj, $kernel);
     }
 
-    #[Route(path: '/scoreboard', name: 'team_scoreboard')]
+    #[Route(path: '/scoreboard', name: 'team_scoreboard', defaults: ['_scoreboard_cache' => true])]
     #[ReleaseSessionLock]
     public function scoreboardAction(Request $request): Response
     {
@@ -59,16 +59,25 @@ class ScoreboardController extends BaseController
         $response   = new Response();
         $contest    = $this->dj->getCurrentContest($user->getTeam()->getTeamid());
         $refreshUrl = $this->generateUrl('team_scoreboard');
+        $myTeamId   = $user->getTeam()->getTeamid();
+        // Must match the variables team/scoreboard.html.twig passes to the scoreboard partial.
+        $tableContext = $request->isXmlHttpRequest() ? [] : [
+            'submissions_route' => 'team_submissions',
+            'submissions_data_route' => 'team_submissions_data_cell',
+        ];
         $data       = $this->scoreboardService->getScoreboardTwigData(
-            $request, $response, $refreshUrl, false, false, false, $contest
+            $request, $response, $refreshUrl, false, false, false, $contest,
+            renderView: $this->renderView(...),
+            myTeamId: $myTeamId,
+            tableContext: $tableContext,
         );
-        $data['myTeamId'] = $user->getTeam()->getTeamid();
+        $data['myTeamId'] = $myTeamId;
 
         if ($request->isXmlHttpRequest()) {
             $data['current_contest'] = $contest;
-            return $this->render('partials/scoreboard.html.twig', $data, $response);
+            return $this->scoreboardService->renderScoreboardResponse('partials/scoreboard.html.twig', $data, $response, $this->render(...));
         }
-        return $this->render('team/scoreboard.html.twig', $data, $response);
+        return $this->scoreboardService->renderScoreboardResponse('team/scoreboard.html.twig', $data, $response, $this->render(...));
     }
 
     #[Route(path: '/scoreboard/submissions/team/{teamId}/problem/{problemId}', name: 'team_submissions')]

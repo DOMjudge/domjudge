@@ -43,6 +43,7 @@ class ScoreboardService
         protected readonly DOMJudgeService $dj,
         protected readonly ConfigurationService $config,
         protected readonly LoggerInterface $logger,
+        protected readonly ScoreboardRenderCache $renderCache,
     ) {}
 
     /**
@@ -517,6 +518,8 @@ class ScoreboardService
         if ($refreshFirstToSolvePeers && ($hadBlockedFirstToSolve || $mayBlockFirstToSolve)) {
             $this->refreshFirstToSolvePeers($contest, $team, $problem);
         }
+
+        $this->renderCache->invalidate();
     }
 
     /**
@@ -737,6 +740,8 @@ class ScoreboardService
                                                     ['lock' => $lockString]) != 1) {
             throw new Exception('ScoreboardService::updateRankCache failed to release lock');
         }
+
+        $this->renderCache->invalidate();
     }
 
     public const SCALE = 9;
@@ -963,6 +968,7 @@ class ScoreboardService
             $this->updateRankCache($contest, $team);
         }
 
+        $this->renderCache->invalidate();
         $progressReporter(100, '');
     }
 
@@ -1071,73 +1077,85 @@ class ScoreboardService
      */
     public function getFilterValues(Contest $contest, bool $jury): array
     {
-        $filters = [
-            'affiliations' => [],
-            'countries'    => [],
-            'categories'   => [],
-        ];
         $showFlags        = $this->config->get('show_flags');
         $showAffiliations = $this->config->get('show_affiliations');
 
-        $queryBuilder = $this->em->createQueryBuilder()
-            ->from(TeamCategory::class, 'c')
-            ->select('c');
-        if (!$jury) {
-            $queryBuilder->andWhere('c.visible = 1');
-        }
+        return $this->renderCache->remember('filter_values', [
+            $contest->getCid(), $jury, $showFlags, $showAffiliations, $contest->isOpenToAllTeams(),
+        ], function () use ($contest, $jury, $showFlags, $showAffiliations): array {
+            $filters = [
+                'affiliations' => [],
+                'countries'    => [],
+                'categories'   => [],
+            ];
 
-        /** @var TeamCategory[] $categories */
-        $categories = $queryBuilder->getQuery()->getResult();
-        foreach ($categories as $category) {
-            $filters['categories'][$category->getExternalid()] = $category->getName();
-        }
-
-        // Show only affiliations / countries with visible teams.
-        if (empty($categories) || !$showAffiliations) {
-            $filters['affiliations'] = [];
-        } else {
             $queryBuilder = $this->em->createQueryBuilder()
-                ->from(TeamAffiliation::class, 'a')
-                ->select('a')
-                ->join('a.teams', 't')
-                ->join('t.categories', 'tc')
-                ->andWhere('tc.categoryid IN (:categories)')
-                ->setParameter('categories', $categories);
-            if (!$contest->isOpenToAllTeams()) {
-                $queryBuilder
-                    ->leftJoin('t.contests', 'c')
-                    ->join('t.categories', 'cat')
-                    ->leftJoin('cat.contests', 'cc')
-                    ->andWhere('c = :contest OR cc = :contest')
-                    ->setParameter('contest', $contest);
+                ->from(TeamCategory::class, 'c')
+                ->select('c');
+            if (!$jury) {
+                $queryBuilder->andWhere('c.visible = 1');
             }
 
-            /** @var TeamAffiliation[] $affiliations */
-            $affiliations = $queryBuilder->getQuery()->getResult();
-            foreach ($affiliations as $affiliation) {
-                $filters['affiliations'][$affiliation->getExternalid()] = $affiliation->getName();
-                if ($showFlags && $affiliation->getCountry() !== null) {
-                    $filters['countries'][] = $affiliation->getCountry();
+            /** @var TeamCategory[] $categories */
+            $categories = $queryBuilder->getQuery()->getResult();
+            foreach ($categories as $category) {
+                $filters['categories'][$category->getExternalid()] = $category->getName();
+            }
+
+            // Show only affiliations / countries with visible teams.
+            if (empty($categories) || !$showAffiliations) {
+                $filters['affiliations'] = [];
+            } else {
+                $queryBuilder = $this->em->createQueryBuilder()
+                    ->from(TeamAffiliation::class, 'a')
+                    ->select('a')
+                    ->join('a.teams', 't')
+                    ->join('t.categories', 'tc')
+                    ->andWhere('tc.categoryid IN (:categories)')
+                    ->setParameter('categories', $categories);
+                if (!$contest->isOpenToAllTeams()) {
+                    $queryBuilder
+                        ->leftJoin('t.contests', 'c')
+                        ->join('t.categories', 'cat')
+                        ->leftJoin('cat.contests', 'cc')
+                        ->andWhere('c = :contest OR cc = :contest')
+                        ->setParameter('contest', $contest);
+                }
+
+                /** @var TeamAffiliation[] $affiliations */
+                $affiliations = $queryBuilder->getQuery()->getResult();
+                foreach ($affiliations as $affiliation) {
+                    $filters['affiliations'][$affiliation->getExternalid()] = $affiliation->getName();
+                    if ($showFlags && $affiliation->getCountry() !== null) {
+                        $filters['countries'][] = $affiliation->getCountry();
+                    }
                 }
             }
-        }
 
-        $filters['countries'] = array_unique($filters['countries']);
-        sort($filters['countries']);
-        asort($filters['affiliations'], SORT_FLAG_CASE);
+            $filters['countries'] = array_unique($filters['countries']);
+            sort($filters['countries']);
+            asort($filters['affiliations'], SORT_FLAG_CASE);
 
-        return $filters;
+            return $filters;
+        });
     }
 
     /**
      * Get the scoreboard Twig data for a given contest.
      *
      * @return array{refresh?: array{after: int, url: string, ajax: bool}, static: bool, contest?: Contest,
-     *               scoreFilter?: Filter, scoreboard: Scoreboard, filterValues: array<string, string[]>,
+     *               scoreFilter?: Filter, scoreboard: null|Scoreboard, filterValues: array<string, string[]>,
      *               groupedAffiliations: null|array<array<string, array<array{id: string, name: string}>>>,
      *               showFlags: int, showAffiliationLogos: bool, showAffiliations: int, showPending: int,
      *               showTeamSubmissions: int, scoreInSeconds: bool, maxWidth: int, jury?: bool,
-     *               public?: bool, ajax?: bool}
+     *               public?: bool, ajax?: bool,
+     *               scoreboardTableParts?: array{body: string, holes: list<array{int, int, string}>}}
+     *
+     * @param null|callable(string, array<string, mixed>): string $renderView
+     *                     When given, the (non-jury) scoreboard table is taken from the shared
+     *                     render cache and rendered with this callable if needed. The table is then
+     *                     returned as `scoreboardTableParts` and `scoreboard` will be null.
+     * @param array<string, mixed> $tableContext Extra Twig variables the table depends on.
      */
     public function getScoreboardTwigData(
         ?Request $request,
@@ -1149,6 +1167,9 @@ class ScoreboardService
         ?Contest $contest = null,
         ?Scoreboard $scoreboard = null,
         bool $forceUnfrozen = false,
+        ?callable $renderView = null,
+        ?int $myTeamId = null,
+        array $tableContext = [],
     ): array {
         $data = [
             'refresh' => [
@@ -1157,6 +1178,7 @@ class ScoreboardService
                 'ajax' => true,
              ],
              'static' => $static,
+             'scoreboard' => null,
         ];
         if ($static && $contest && ($forceUnfrozen || $contest->getFreezeData()->showFinal())) {
             unset($data['refresh']);
@@ -1169,7 +1191,9 @@ class ScoreboardService
             } else {
                 $scoreFilter = null;
             }
-            if ($scoreboard === null) {
+            $useRenderCache = $renderView !== null && $scoreboard === null && !$jury && !$forceUnfrozen
+                && $contest->getFreezeData()->started();
+            if ($scoreboard === null && !$useRenderCache) {
                 $scoreboard = $this->getScoreboard(
                     contest: $contest,
                     jury: $jury,
@@ -1194,7 +1218,7 @@ class ScoreboardService
             $data['scoreFilter']          = $scoreFilter;
             $data['scoreboard']           = $scoreboard;
             $data['filterValues']         = $this->getFilterValues($contest, $jury);
-            $data['groupedAffiliations']  = empty($scoreboard) ? $this->getGroupedAffiliations($contest) : null;
+            $data['groupedAffiliations']  = empty($scoreboard) && !$useRenderCache ? $this->getGroupedAffiliations($contest) : null;
             $data['showFlags']            = $this->config->get('show_flags');
             $data['showAffiliationLogos'] = $this->config->get('show_affiliation_logos');
             $data['showAffiliations']     = $this->config->get('show_affiliations');
@@ -1202,6 +1226,36 @@ class ScoreboardService
             $data['showTeamSubmissions']  = $this->config->get('show_teams_submissions');
             $data['scoreInSeconds']       = $this->config->get('score_in_seconds');
             $data['maxWidth']             = $this->config->get('team_column_width');
+
+            if ($useRenderCache) {
+                $tableContext += [
+                    'jury' => false,
+                    'public' => $public,
+                    'static' => $static,
+                    'displayRank' => true,
+                    'showLegends' => true,
+                    'baseUrl' => $request?->getBaseUrl(),
+                    'pathInfo' => $static ? $request?->getPathInfo() : null,
+                ];
+                $data['scoreboardTableParts'] = $this->renderCache->getTable(
+                    $contest,
+                    $tableContext,
+                    $scoreFilter,
+                    function (bool $holes) use ($renderView, $data, $tableContext, $contest, $scoreFilter, $myTeamId): string {
+                        $scoreboard = $this->getScoreboard(contest: $contest, filter: $scoreFilter);
+                        return $renderView('partials/scoreboard_table.html.twig', [
+                            ...$data,
+                            ...$tableContext,
+                            'scoreboard' => $scoreboard,
+                            'current_contest' => $contest,
+                            'scoreboardHoles' => $holes,
+                            'myTeamId' => $holes ? null : $myTeamId,
+                        ]);
+                    },
+                    $myTeamId,
+                );
+                $response?->headers->set('X-Scoreboard-Cache', $this->renderCache->getLastStatus());
+            }
         }
 
         if ($request && $request->isXmlHttpRequest()) {
@@ -1211,6 +1265,35 @@ class ScoreboardService
         }
 
         return $data;
+    }
+
+    /**
+     * Render the page around a table placeholder, then assemble its normal response content.
+     *
+     * @param array<string, mixed> $data
+     * @param callable(string, array<string, mixed>, Response): Response $render
+     */
+    public function renderScoreboardResponse(string $template, array $data, Response $response, callable $render): Response
+    {
+        if (!isset($data['scoreboardTableParts'])) {
+            return $render($template, $data, $response);
+        }
+        $table = $data['scoreboardTableParts'];
+        unset($data['scoreboardTableParts']);
+        $placeholder = '__scoreboard_table_' . bin2hex(random_bytes(16)) . '__';
+        $data['scoreboardTable'] = $placeholder;
+        $response = $render($template, $data, $response);
+        $page = $response->getContent();
+        $offset = strpos($page, $placeholder);
+        if ($offset === false) {
+            return $render($template, [...$data, 'scoreboardTable' => $this->renderCache->assembleTable($table)], $response);
+        }
+        $response->setContent($this->renderCache->assembleTable(
+            $table,
+            substr($page, 0, $offset),
+            substr($page, $offset + strlen($placeholder))
+        ));
+        return $response;
     }
 
     /**
