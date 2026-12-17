@@ -224,8 +224,8 @@ runcheck "$RUN_SCRIPT" $RUNARGS \
 
 if [ "$CREATE_WRITABLE_TEMP_DIR" ]; then
 	# Revoke access to the TMPDIR as security measure
-	chown -R "$(id -un):" "$TMPDIR"
-	chmod -R go= "$TMPDIR"
+	$GAINROOT chown -R "$(id -un):" "$WORKDIR/write_tmp"
+	chmod -R go= "$WORKDIR/write_tmp"
 fi
 
 if [ $COMBINED_RUN_COMPARE -eq 0 ]; then
