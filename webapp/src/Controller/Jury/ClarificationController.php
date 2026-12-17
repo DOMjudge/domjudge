@@ -284,7 +284,7 @@ class ClarificationController extends BaseController
         return $this->render('jury/clarification_new.html.twig', ['contestId' => $contestId, 'form' => $form->createView()]);
     }
 
-    #[Route(path: '/contests/{contestId}/clarifications/{clarId}/claim', name: 'jury_clarification_claim')]
+    #[Route(path: '/contests/{contestId}/clarifications/{clarId}/claim', name: 'jury_clarification_claim', methods: ['POST'])]
     public function toggleClaimAction(Request $request, string $contestId, string $clarId): Response
     {
         $contest = $this->dj->getContestByExternalId($contestId);
@@ -307,7 +307,7 @@ class ClarificationController extends BaseController
         }
     }
 
-    #[Route(path: '/contests/{contestId}/clarifications/{clarId}/set-answered', name: 'jury_clarification_set_answered')]
+    #[Route(path: '/contests/{contestId}/clarifications/{clarId}/set-answered', name: 'jury_clarification_set_answered', methods: ['POST'])]
     public function toggleAnsweredAction(Request $request, string $contestId, string $clarId): Response
     {
         $contest = $this->dj->getContestByExternalId($contestId);
@@ -330,7 +330,7 @@ class ClarificationController extends BaseController
         }
     }
 
-    #[Route(path: '/contests/{contestId}/clarifications/{clarId}/change-subject', name: 'jury_clarification_change_subject')]
+    #[Route(path: '/contests/{contestId}/clarifications/{clarId}/change-subject', name: 'jury_clarification_change_subject', methods: ['POST'])]
     public function changeSubjectAction(Request $request, string $contestId, string $clarId): Response
     {
         $contest = $this->dj->getContestByExternalId($contestId);
@@ -375,7 +375,7 @@ class ClarificationController extends BaseController
         return $this->redirectToRoute('jury_clarification', ['contestId' => $newContest->getExternalid(), 'id' => $clarId]);
     }
 
-    #[Route(path: '/contests/{contestId}/clarifications/{clarId}/change-queue', name: 'jury_clarification_change_queue')]
+    #[Route(path: '/contests/{contestId}/clarifications/{clarId}/change-queue', name: 'jury_clarification_change_queue', methods: ['POST'])]
     public function changeQueueAction(Request $request, string $contestId, string $clarId): Response
     {
         $contest = $this->dj->getContestByExternalId($contestId);
