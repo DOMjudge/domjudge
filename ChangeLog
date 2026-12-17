@@ -1,7 +1,26 @@
 DOMjudge Programming Contest Judging System
 
-Version 9.0.3DEV
-----------------
+Version 9.0.3 - 17 December 2026
+--------------------------------
+ - Security fixes:
+   - Restrict permissions on testdata.in and feedback/ while submissions run
+   - Require POST for state-changing jury actions
+   - Enforce CSRF protection on jury forms
+   - Fix stored XSS in scoreboard submissions modal
+   - Restrict testdata edits and problem judge/submit toggles to admins
+   - Validate problem identifiers in import-contest, execid in executable ZIPs,
+     judgehost-reported entry points, and URL/payload ID match in PUT /api/users/{id}
+   - Hide pre-contest and future clarifications, and disallow sending
+     clarifications via the API before contest start
+   - Do not count unverified judgings in fastest runtime
+   - Fix TMPDIR permission revocation in testcase_run.sh
+   - runguard: restore signal mask for the child process and initialize
+     sigset_t in error()
+   - Remove recursive mask::rwx ACL on the whole source tree during in-place
+     installs
+   - Block direct GET access to .php files in nginx configuration
+ - Keep jury samples.zip download working for problems with allowSubmit = 0
+ - Exclude disabled teams from GET /api/teams
 
 Version 9.0.2 - 14 November 2026
 --------------------------------
