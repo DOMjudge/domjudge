@@ -43,23 +43,35 @@
                 <tr>
                     {% if allowEdit %}
                         <td rowspan="2">
-                            <a href="{{  path('jury_testcase_delete', {'testcaseId': testcase.testcaseid}) }}"
-                               title="delete testcase {{ testcase.testcaseid }}"
-                               onclick="confirm('Proceed with the deletion of testcase {{ testcase.testcaseid }}?');">
+                            <button type="submit"
+                                    formaction="{{ path('jury_testcase_delete', {'testcaseId': testcase.testcaseid}) }}"
+                                    formmethod="post"
+                                    formnovalidate
+                                    class="btn btn-link p-0 border-0 align-baseline"
+                                    title="delete testcase {{ testcase.testcaseid }}"
+                                    onclick="return confirm('Proceed with the deletion of testcase {{ testcase.testcaseid }}?');">
                                 <i class="fas fa-trash-alt"></i>
-                            </a>
+                            </button>
                         </td>
                     {% endif %}
                     <td rowspan="2" class="testrank">
                         {% if allowEdit %}
-                            <a href="{{ path('jury_problem_testcase_move', {'probId': problem.probid, 'rank': testcase.rank, 'direction': 'up'}) }}"
-                               title="Move testcase up"><i class="fas fa-arrow-up"></i></a><br>
+                            <button type="submit"
+                                    formaction="{{ path('jury_problem_testcase_move', {'probId': problem.probid, 'rank': testcase.rank, 'direction': 'up'}) }}"
+                                    formmethod="post"
+                                    formnovalidate
+                                    class="btn btn-link p-0 border-0 align-baseline"
+                                    title="Move testcase up"><i class="fas fa-arrow-up"></i></button><br>
                         {% endif %}
                         {{ testcase.rank }}
                         {% if allowEdit %}
                             <br>
-                            <a href="{{ path('jury_problem_testcase_move', {'probId': problem.probid, 'rank': testcase.rank, 'direction': 'down'}) }}"
-                               title="Move testcase down"><i class="fas fa-arrow-down"></i></a>
+                            <button type="submit"
+                                    formaction="{{ path('jury_problem_testcase_move', {'probId': problem.probid, 'rank': testcase.rank, 'direction': 'down'}) }}"
+                                    formmethod="post"
+                                    formnovalidate
+                                    class="btn btn-link p-0 border-0 align-baseline"
+                                    title="Move testcase down"><i class="fas fa-arrow-down"></i></button>
                         {% endif %}
                     </td>
                     <td rowspan="2" class="testsample">

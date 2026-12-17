@@ -456,7 +456,7 @@ class ContestControllerTest extends JuryControllerTestCase
         // We should see all normal buttons including a lock button.
         $this->verifyPageResponse('GET', $contestUrl, 200);
         $crawler = $this->getCurrentCrawler();
-        $titles = $crawler->filterXPath('//div[@class="button-row"]')->children()->each(
+        $titles = $crawler->filter('div.button-row a[title], div.button-row button[title]')->each(
             fn(Crawler $node, $i) => $node->attr('title')
         );
         $expectedTitles = [
@@ -478,7 +478,7 @@ class ContestControllerTest extends JuryControllerTestCase
         // We should not see buttons that modify state, but see the normal buttons.
         $this->verifyPageResponse('GET', $contestUrl, 200);
         $crawler = $this->getCurrentCrawler();
-        $titles = $crawler->filterXPath('//div[@class="button-row"]')->children()->each(
+        $titles = $crawler->filter('div.button-row a[title], div.button-row button[title]')->each(
             fn(Crawler $node, $i) => $node->attr('title')
         );
         $expectedTitles = [

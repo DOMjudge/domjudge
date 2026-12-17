@@ -428,7 +428,7 @@ class RejudgingController extends BaseController
     /**
      * @throws NonUniqueResultException
      */
-    #[Route(path: '/{rejudgingId<\d+>}/{action<cancel|apply>}', name: 'jury_rejudging_finish')]
+    #[Route(path: '/{rejudgingId<\d+>}/{action<cancel|apply>}', name: 'jury_rejudging_finish', methods: ['POST'])]
     public function finishAction(
         Request $request,
         RejudgingService $rejudgingService,

@@ -46,10 +46,10 @@
                                         <td>
                                             {% if data.show_button %}
                                                 {% set button_label =  type ~ " now" %}
-                                                {{ button(path('jury_contest_donow', {'contestId': contest.cid, 'time': type}), button_label, 'primary btn-sm') }}
+                                                {{ button(path('jury_contest_donow', {'contestId': contest.cid, 'time': type}), button_label, 'primary btn-sm', isPost=true) }}
                                             {% endif %}
                                             {% if data.extra_button is defined %}
-                                                {{ button(path('jury_contest_donow', {'contestId': contest.cid, 'time': data.extra_button.type}), data.extra_button.label, 'primary btn-sm') }}
+                                                {{ button(path('jury_contest_donow', {'contestId': contest.cid, 'time': data.extra_button.type}), data.extra_button.label, 'primary btn-sm', isPost=true) }}
                                             {% endif %}
                                         </td>
                                     {% endif %}
@@ -73,7 +73,7 @@
                     <i>{{ upcoming_contest.name }} ({{ upcoming_contest.shortname }})</i>;
                     active from {{ upcoming_contest.activatetime | printtime('D d M Y H:i:s T') }}
                 </p>
-                {{ button(path('jury_contest_donow', {'contestId': upcoming_contest.cid, 'time': 'activate'}), 'Activate now', 'primary') }}
+                {{ button(path('jury_contest_donow', {'contestId': upcoming_contest.cid, 'time': 'activate'}), 'Activate now', 'primary', isPost=true) }}
             </div>
         {% endif %}
     {% endfor %}

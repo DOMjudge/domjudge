@@ -101,7 +101,7 @@ class VersionController extends BaseController
     }
 
     #[IsGranted('ROLE_ADMIN')]
-    #[Route(path: '/{versionId<\d+>}/promote_compiler', name: 'jury_compiler_promote')]
+    #[Route(path: '/{versionId<\d+>}/promote_compiler', name: 'jury_compiler_promote', methods: ['POST'])]
     public function promoteCompilerAction(int $versionId): Response
     {
         $version = $this->em->getRepository(Version::class)->find($versionId);
@@ -119,7 +119,7 @@ class VersionController extends BaseController
     }
 
     #[IsGranted('ROLE_ADMIN')]
-    #[Route(path: '/{versionId<\d+>}/promote_runner', name: 'jury_runner_promote')]
+    #[Route(path: '/{versionId<\d+>}/promote_runner', name: 'jury_runner_promote', methods: ['POST'])]
     public function promoteRunnerAction(int $versionId): Response
     {
         $version = $this->em->getRepository(Version::class)->find($versionId);

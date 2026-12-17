@@ -49,9 +49,11 @@
                 <td>
                     {%- if not balloon.data.done -%}
                     {%- set link = path('jury_balloons_setdone', {balloonId: balloon.data.balloonid}) %}
-                    <a href="{{ link }}" title="mark balloon as done">
-                    <i class="fas fa-running"></i>
-                    </a>
+                    <form action="{{ link }}" method="post" class="d-inline">
+                        <button type="submit" class="btn btn-link p-0 border-0 align-baseline" title="mark balloon as done">
+                            <i class="fas fa-running"></i>
+                        </button>
+                    </form>
                 </td>
                 {%- endif -%}
             </tr>

@@ -249,7 +249,7 @@ class TeamCategoryController extends BaseController
         );
     }
 
-    #[Route(path: '/{categoryId<\d+>}/request-remaining', name: 'jury_team_category_request_remaining')]
+    #[Route(path: '/{categoryId<\d+>}/request-remaining', name: 'jury_team_category_request_remaining', methods: ['POST'])]
     public function requestRemainingRunsWholeTeamCategoryAction(string $categoryId): RedirectResponse
     {
         $category = $this->em->getRepository(TeamCategory::class)->find($categoryId);

@@ -168,7 +168,7 @@ class BalloonController extends AbstractController
         ]);
     }
 
-    #[Route(path: '/{balloonId}/done', name: 'jury_balloons_setdone')]
+    #[Route(path: '/{balloonId}/done', name: 'jury_balloons_setdone', methods: ['POST'])]
     public function setDoneAction(int $balloonId, BalloonService $balloonService): RedirectResponse
     {
         $balloonService->setDone($balloonId);
