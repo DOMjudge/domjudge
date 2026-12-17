@@ -361,7 +361,7 @@ class ContestController extends BaseController
         ]);
     }
 
-    #[Route(path: '/{contestId}/toggle/{type<submit|balloons|tiebreaker|medals|public>}', name: 'jury_contest_toggle')]
+    #[Route(path: '/{contestId}/toggle/{type<submit|balloons|tiebreaker|medals|public>}', name: 'jury_contest_toggle', methods: ['POST'])]
     public function toggleSubmitAction(
         RouterInterface $router,
         Request $request,
