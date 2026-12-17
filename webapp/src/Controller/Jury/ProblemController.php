@@ -1152,7 +1152,7 @@ class ProblemController extends BaseController
         return $this->redirectToRoute('jury_problem', ['probId' => $probId]);
     }
 
-    #[Route(path: '/{contestId}/{probId}/toggle/{type<judge|submit>}', name: 'jury_problem_toggle')]
+    #[Route(path: '/{contestId}/{probId}/toggle/{type<judge|submit>}', name: 'jury_problem_toggle', methods: ['POST'])]
     public function toggleSubmitAction(
         RouterInterface $router,
         Request $request,
