@@ -1,5 +1,29 @@
 DOMjudge Programming Contest Judging System
 
+Version 8.3.4 - 17 December 2026
+--------------------------------
+ - Note: this is the final release of the 8.3 branch; please upgrade to 9.0.
+ - Security fixes:
+   - Restrict permissions on testdata.in and feedback/ while submissions run
+   - Require POST for state-changing jury actions
+   - Enforce CSRF protection on jury forms
+   - Restrict testdata edits and problem judge/submit toggles to admins
+   - Validate problem identifiers in import-contest, execid in executable ZIPs,
+     judgehost-reported entry points, and URL/payload ID match in PUT /api/users/{id}
+   - Escape interpolated values in HTML-safe Twig filters
+   - Hide problems with allowSubmit = 0 from team and public problem routes
+   - Disallow teams replying to other teams' clarifications via the API, and
+     hide pre-contest, future, and unlinked-problem clarifications
+   - Do not count unverified judgings in fastest runtime
+   - Revoke TMPDIR permissions after running a submission in testcase_run.sh
+   - runguard: clear all auxiliary groups, restore signal mask for the child
+     process, and initialize sigset_t in error()
+   - Block direct GET access to .php files in nginx configuration
+ - Keep jury samples.zip download working for problems with allowSubmit = 0
+ - Exclude disabled teams from GET /api/teams
+ - Avoid error/existence leak on GET /api/contests/{cid}/problemset
+ - Reset API login status when resetting team login status
+
 Version 8.3.3 - 13 November 2026
 --------------------------------
  - Security fixes:
