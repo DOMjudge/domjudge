@@ -764,11 +764,6 @@ class DOMJudgeService implements ResetInterface
         return $this->params->get('domjudge.doc_links');
     }
 
-    public function getCacheDir(): string
-    {
-        return $this->params->get('kernel.cache_dir');
-    }
-
     public function openZipFile(string $filename): ZipArchive
     {
         $zip = new ZipArchive();

@@ -7,7 +7,6 @@ use InvalidArgumentException;
 
 class JudgeTaskType extends Type
 {
-    final public const ENUM_JUDGE_TASK_TYPE = 'judge_task_type';
     final public const CONFIG_CHECK = 'config_check';
     final public const DEBUG_INFO = 'debug_info';
     final public const GENERIC_TASK = 'generic_task';
