@@ -254,7 +254,7 @@ class ClarificationController extends AbstractController
         return $this->render('jury/clarification_new.html.twig', ['form' => $form->createView()]);
     }
 
-    #[Route(path: '/{clarId<\d+>}/claim', name: 'jury_clarification_claim')]
+    #[Route(path: '/{clarId<\d+>}/claim', name: 'jury_clarification_claim', methods: ['POST'])]
     public function toggleClaimAction(Request $request, int $clarId): Response
     {
         $clarification = $this->em->getReference(Clarification::class, $clarId);
@@ -273,7 +273,7 @@ class ClarificationController extends AbstractController
         }
     }
 
-    #[Route(path: '/{clarId<\d+>}/set-answered', name: 'jury_clarification_set_answered')]
+    #[Route(path: '/{clarId<\d+>}/set-answered', name: 'jury_clarification_set_answered', methods: ['POST'])]
     public function toggleAnsweredAction(Request $request, int $clarId): Response
     {
         $clarification = $this->em->getReference(Clarification::class, $clarId);
@@ -292,7 +292,7 @@ class ClarificationController extends AbstractController
         }
     }
 
-    #[Route(path: '/{clarId<\d+>}/change-subject', name: 'jury_clarification_change_subject')]
+    #[Route(path: '/{clarId<\d+>}/change-subject', name: 'jury_clarification_change_subject', methods: ['POST'])]
     public function changeSubjectAction(Request $request, int $clarId): Response
     {
         $clarification = $this->em->getReference(Clarification::class, $clarId);
@@ -320,7 +320,7 @@ class ClarificationController extends AbstractController
         return $this->redirectToRoute('jury_clarification', ['id' => $clarId]);
     }
 
-    #[Route(path: '/{clarId<\d+>}/change-queue', name: 'jury_clarification_change_queue')]
+    #[Route(path: '/{clarId<\d+>}/change-queue', name: 'jury_clarification_change_queue', methods: ['POST'])]
     public function changeQueueAction(Request $request, int $clarId): Response
     {
         $clarification = $this->em->getReference(Clarification::class, $clarId);
