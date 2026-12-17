@@ -8,7 +8,6 @@ use InvalidArgumentException;
 
 class InternalErrorStatusType extends Type
 {
-    final public const ENUM_INTERNAL_ERROR_STATUS = 'internal_error_status';
     final public const STATUS_OPEN                = 'open';
     final public const STATUS_RESOLVED            = 'resolved';
     final public const STATUS_IGNORED             = 'ignored';

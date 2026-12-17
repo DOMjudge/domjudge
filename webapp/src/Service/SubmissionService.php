@@ -1455,25 +1455,6 @@ class SubmissionService
     }
 
     /**
-     * Compute the filename of a given submission. $fileData must be an array
-     * that contains the data from submission and submission_file.
-     *
-     * @param array<string, string> $fileData
-     */
-    public function getSourceFilename(array $fileData): string
-    {
-        return implode('.', [
-            'c' . $fileData['cid'],
-            's' . $fileData['submitid'],
-            't' . $fileData['teamid'],
-            'p' . $fileData['probid'],
-            $fileData['langid'],
-            $fileData['rank'],
-            $fileData['filename']
-        ]);
-    }
-
-    /**
      * Get a response object containing the given submission as a ZIP.
      *
      * @throws ServiceUnavailableHttpException

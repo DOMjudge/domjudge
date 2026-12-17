@@ -109,9 +109,6 @@ class ExternalContestSourceService
     /** @var callable|null Progress reporter callback for status updates */
     protected $progressReporter = null;
 
-    /** @var string Current progress message */
-    protected string $progressMessage = '';
-
     /**
      * How often to reset services to free memory.
      * Without periodic resets, the Doctrine identity map and other service
@@ -428,19 +425,9 @@ class ExternalContestSourceService
      */
     protected function updateProgress(string $message): void
     {
-        $fullMessage = $message . $this->formatCounters();
-        $this->progressMessage = $fullMessage;
         if ($this->progressReporter !== null) {
-            ($this->progressReporter)($fullMessage);
+            ($this->progressReporter)($message . $this->formatCounters());
         }
-    }
-
-    /**
-     * Get the current progress message.
-     */
-    public function getProgressMessage(): string
-    {
-        return $this->progressMessage;
     }
 
     protected function setLastEvent(?string $eventId): void
