@@ -1277,7 +1277,7 @@ function initScoreboardSubmissions() {
         const $teamEl = $(`[data-team-external-id="${CSS.escape(linkEl.dataset.teamId)}"]`);
         const $problemEl = $(`[data-problem-external-id="${CSS.escape(linkEl.dataset.problemId)}"]`);
         $modal.find('[data-team]').text($teamEl.attr('data-team-name') ?? '');
-        $modal.find('[data-problem-badge]').html($problemEl.attr('data-problem-badge') ?? '');
+        $modal.find('[data-problem-badge]').empty().append($problemEl.find('.problem-badge').first().clone());
         $modal.find('[data-problem-name]').text($problemEl.attr('data-problem-name') ?? '');
         $modal.modal();
         $modal.modal('show');
