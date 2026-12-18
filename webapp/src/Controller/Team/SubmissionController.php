@@ -4,6 +4,7 @@ namespace App\Controller\Team;
 
 use App\Controller\BaseController;
 use App\Entity\Contest;
+use App\Entity\ContestProblem;
 use App\Entity\Judging;
 use App\Entity\Language;
 use App\Entity\Problem;
@@ -56,16 +57,29 @@ class SubmissionController extends BaseController
         parent::__construct($em, $eventLogService, $dj, $kernel);
     }
 
-    #[Route(path: '/submit/{problem}', name: 'team_submit')]
-    public function createAction(Request $request, ?Problem $problem = null): Response
+    #[Route(path: '/submit/{problem<\d+>}', name: 'team_submit')]
+    public function createAction(Request $request, ?int $problem = null): Response
     {
         $user    = $this->authService->getUser();
         $team    = $user->getTeam();
-        $contest = $this->dj->getCurrentContest($user->getTeam()->getTeamid());
+        $contest = $this->dj->getCurrentContest($team->getTeamid());
+        $problemEntity = null;
         $data = ['languages' => []];
         if ($problem !== null) {
-            $data['problem'] = $problem;
-            $data['languages'] = $problem->getLanguages()->toArray();
+            if (!$contest || (!$this->authService->checkRole('jury') && !$contest->getFreezeData()->started())) {
+                throw new NotFoundHttpException(sprintf('Problem p%d not found or not available', $problem));
+            }
+            /** @var ContestProblem|null $contestProblem */
+            $contestProblem = $this->em->getRepository(ContestProblem::class)->find([
+                'contest' => $contest,
+                'problem' => $problem,
+            ]);
+            if (!$contestProblem || !$contestProblem->getAllowSubmit()) {
+                throw new NotFoundHttpException(sprintf('Problem p%d not found or not available', $problem));
+            }
+            $problemEntity = $contestProblem->getProblem();
+            $data['problem'] = $problemEntity;
+            $data['languages'] = $problemEntity->getLanguages()->toArray();
         }
 
         $submitMethods = $this->config->get('submit_methods');
@@ -105,7 +119,7 @@ class SubmissionController extends BaseController
         }
 
         $templateData = [
-            'problem' => $problem,
+            'problem' => $problemEntity,
             'upload_form' => $uploadForm?->createView(),
             'paste_form' => $pasteForm?->createView(),
             'submit_methods' => $submitMethods,

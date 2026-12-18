@@ -18,29 +18,22 @@ trait ScoreboardSubmissionsTrait
 {
     protected function getSubmissionsPageResponse(Contest $contest, string $teamId, string $problemId, string $dataRouteName, string $baseTemplate = 'public/base.html.twig'): Response
     {
-        /** @var Team|null $team */
-        $team = $this->em->getRepository(Team::class)->findByExternalId($teamId);
-        if ($team && $team->getScoringCategory() && !$team->getScoringCategory()->getVisible()) {
-            $team = null;
+        if (!$this->config->get('show_teams_submissions')) {
+            throw $this->createNotFoundException('Submissions are not visible');
         }
 
-        if (!$team) {
+        if (!$contest->getFreezeData()->started()) {
+            throw $this->createNotFoundException('Contest has not started');
+        }
+
+        /** @var Team|null $team */
+        $team = $this->em->getRepository(Team::class)->findByExternalId($teamId);
+        if (!$team || !$team->getEnabled() || $team->getHidden() || !$team->inContest($contest)) {
             throw $this->createNotFoundException('Team not found.');
         }
 
-        /** @var ContestProblem|null $problem */
-        $problem = $this->em->createQueryBuilder()
-            ->from(ContestProblem::class, 'cp')
-            ->select('cp')
-            ->innerJoin('cp.problem', 'p')
-            ->andWhere('cp.contest = :contest')
-            ->andWhere('p.externalid = :problem')
-            ->setParameter('contest', $contest)
-            ->setParameter('problem', $problemId)
-            ->getQuery()
-            ->getOneOrNullResult();
-
-        if (!$problem) {
+        $problem = $this->em->getRepository(ContestProblem::class)->findByProblemAndContest($contest, $problemId);
+        if (!$problem || !$problem->getAllowSubmit()) {
             throw $this->createNotFoundException('Problem not found');
         }
 
