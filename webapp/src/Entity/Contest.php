@@ -996,7 +996,7 @@ class Contest extends BaseApiEntity implements
 
     public function isExternalSourceUseJudgements(): bool
     {
-        return $this->externalSourceUseJudgements;
+        return $this->externalSourceEnabled && $this->externalSourceUseJudgements;
     }
 
     public function setExternalSourceUseJudgements(bool $externalSourceUseJudgements): Contest
