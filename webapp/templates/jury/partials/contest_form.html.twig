@@ -277,9 +277,7 @@
         }
 
         $('#contest_externalSourceEnabled').on('change', function () {
-            if ($(this).is(':checked')) {
-                $('#contest_externalSourceUseJudgements').bootstrapToggle('on');
-            }
+            $('#contest_externalSourceUseJudgements').bootstrapToggle(this.checked ? 'on' : 'off');
             showHideExternalSource();
         });
         $externalSourceType.on('change', showHideExternalSourceType);
