@@ -1364,7 +1364,12 @@ class JudgeDaemon
             unset($content);
             $filesArray = [];
             foreach ($files as $file) {
-                $filename = $execbuilddir . '/' . $file['filename'];
+                $name = $file['filename'] ?? null;
+                if (!is_string($name) || !$this->isValidFilename($name)) {
+                    $label = is_string($name) ? $name : get_debug_type($name);
+                    return [null, "Invalid filename '$label' in executable '$type/$execid'.", null];
+                }
+                $filename = $execbuilddir . '/' . $name;
                 $content = base64_decode($file['content']);
                 file_put_contents($filename, $content);
                 if ($file['is_executable']) {
@@ -1372,7 +1377,7 @@ class JudgeDaemon
                 }
                 $filesArray[] = [
                     'hash' => md5($content),
-                    'filename' => $file['filename'],
+                    'filename' => $name,
                     'is_executable' => $file['is_executable'],
                 ];
             }
@@ -1497,6 +1502,15 @@ class JudgeDaemon
         }
 
         return [$execrunpath, null, null];
+    }
+
+    private function isValidFilename(string $filename): bool
+    {
+        return $filename !== ''
+            && $filename !== '.'
+            && $filename !== '..'
+            && !str_contains($filename, "\0")
+            && basename($filename) === $filename;
     }
 
     private function registerJudgehost(): void
@@ -1703,9 +1717,16 @@ class JudgeDaemon
         $sources = dj_json_decode($sources);
         $files = [];
         $hasFiltered = false;
+        $compileError = null;
         foreach ($sources as $source) {
-            $srcfile = "$workdir/compile/$source[filename]";
-            $file = $source['filename'];
+            $file = $source['filename'] ?? null;
+            if (!is_string($file) || !$this->isValidFilename($file)) {
+                $label = is_string($file) ? $file : get_debug_type($file);
+                $compileError = "Invalid filename '$label' in submission.";
+                logmsg(LOG_ERR, "Submission $judgeTask[submitid], task $judgeTask[judgetaskid]: $compileError");
+                break;
+            }
+            $srcfile = "$workdir/compile/$file";
             if ($compile_config['filter_compiler_files']) {
                 $picked = false;
                 foreach ($compile_config['language_extensions'] as $extension) {
@@ -1727,21 +1748,24 @@ class JudgeDaemon
             }
         }
 
-        if (empty($files) && $hasFiltered) {
+        if ($compileError === null && empty($files) && $hasFiltered) {
             // Note: It may be tempting to assume that this codepath can be never
             // reached since we prevent these submissions from being submitted both
             // via command line and the web interface. However, the code path can
             // be triggered when the filtering is activated between submission and
             // rejudge.
-            $message = 'No files with allowed extensions found to pass to compiler. Allowed extensions: '
+            $compileError = 'No files with allowed extensions found to pass to compiler. Allowed extensions: '
                 . implode(', ', $compile_config['language_extensions']);
+        }
+
+        if ($compileError !== null) {
             $args = 'compile_success=0' .
-                '&output_compile=' . urlencode(base64_encode($message));
+                '&output_compile=' . urlencode(base64_encode($compileError));
 
             $url = sprintf('judgehosts/update-judging/%s/%s', urlencode($this->myhost), urlencode((string)$judgeTask['judgetaskid']));
             $this->request($url, 'PUT', $args);
 
-            // Revoke readablity for domjudge-run user to this workdir.
+            // Revoke readability for domjudge-run user to this workdir.
             chmod($workdir, 0700);
             logmsg(LOG_NOTICE, "Submission $judgeTask[submitid], task $judgeTask[judgetaskid]: compile error");
             return false;
