@@ -1031,25 +1031,29 @@ void pump_pipes(fd_set* readfds, size_t data_read[], size_t data_passed[])
 						/* Setting errno here to repeat the copy. */
 						errno = EAGAIN;
 					}
-					if ( nread==-1 && errno==EPIPE ) {
-						/* This happens when the child process has
-						   exited and the pipe is closed. */
-						nread = 0;
-						errno = 0;
-					}
 				} else {
 					nread = read(child_pipefd[i][PIPE_OUT], buf, to_read);
 					if ( nread>0 ) {
+						size_t written = 0;
 						to_write = nread;
 						while ( to_write>0 ) {
-							nwritten = write(child_redirfd[i], buf, to_write);
+							nwritten = write(child_redirfd[i], buf + written, to_write);
 							if ( nwritten==-1 ) {
+								if ( errno==EINTR ) continue;
 								nread = -1;
 								break;
 							}
+							written += nwritten;
 							to_write -= nwritten;
 						}
 					}
+				}
+
+				if ( nread==-1 && errno==EPIPE ) {
+					/* This happens when the downstream reader has
+					   exited and the output pipe is closed. */
+					nread = 0;
+					errno = 0;
 				}
 
 				if ( nread>0 ) data_passed[i] += nread;
@@ -1498,7 +1502,9 @@ int main(int argc, char **argv)
 				if ( pid==child_pid ) break;
 			}
 
-			pump_pipes(&readfds, data_read, data_passed);
+			if ( r > 0 ) {
+				pump_pipes(&readfds, data_read, data_passed);
+			}
 		}
 
 		/* Set the pipe filedescriptors to non-blocking I/O: the loop below
