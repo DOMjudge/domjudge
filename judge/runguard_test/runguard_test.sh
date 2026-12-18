@@ -254,10 +254,10 @@ test_envvars() {
 	expect_stdout "SHELL="
 
 	exec_check_success sudo $RUNGUARD $RUNGUARD_OPTIONS -V"DOMjudgeA=A;DOMjudgeB=BB" -V"DOMjudgeC=CCC" ./print_envvars.py
-	expect_stdout "COUNT: 5."
-	expect_stdout "DOMjudgeA=A"
-	expect_stdout "DOMjudgeB=BB"
-	expect_stdout "DOMjudgeC=CCC"
+	expect_stdout "COUNT: 4."
+	expect_stdout "^DOMjudgeA=A;DOMjudgeB=BB$"
+	expect_stdout "^DOMjudgeC=CCC$"
+	not_expect_stdout "^DOMjudgeB="
 	not_expect_stdout "HOME="
 	not_expect_stdout "USER="
 	not_expect_stdout "SHELL="

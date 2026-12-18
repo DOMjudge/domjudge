@@ -338,9 +338,8 @@ Run COMMAND with restrictions.\n\
   -e, --stderr=FILE      redirect COMMAND stderr output to FILE\n\
   -s, --streamsize=SIZE  truncate COMMAND stdout/stderr streams at SIZE kB\n\
   -E, --environment      preserve environment variables (default only PATH)\n\
-  -V, --variable         add additional environment variables\n\
-                           (in form KEY=VALUE;KEY2=VALUE2); may be passed\n\
-                           multiple times\n\
+  -V, --variable         add an additional environment variable\n\
+                           (in form KEY=VALUE); may be passed multiple times\n\
   -M, --outmeta=FILE     write metadata (runtime, exitcode, etc.) to FILE\n\
   -U, --runpipepid=PID   process ID of runpipe to send SIGUSR1 signal when\n\
                            timelimit is reached\n");
@@ -857,15 +856,13 @@ void setrestrictions()
 	}
 
 	/* Set additional environment variables. */
-	for (const auto &tokens : environment_variables) {
+	for (const auto &var : environment_variables) {
+		logmsg(LOG_DEBUG, "setting environment variable: {}", var);
 		// Note that we explicitly *do not* free the string created by
 		// strdup as putenv does not copy that string, but uses it as is.
-		char *token = strtok(strdup(tokens.c_str()), ";");
-		while (token != nullptr) {
-			logmsg(LOG_DEBUG, "setting environment variable: {}", token);
-			putenv(token);
-			token = strtok(nullptr, ";");
-		}
+		char *env = strdup(var.c_str());
+		if ( env==nullptr ) die(errno, "strdup() failed");
+		if ( putenv(env)!=0 ) die(errno, "setting environment variable `{}'", var);
 	}
 
 	/* Set resource limits: must be root to raise hard limits.
