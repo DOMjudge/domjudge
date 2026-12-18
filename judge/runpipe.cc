@@ -277,6 +277,7 @@ struct process_t {
       logmsg(LOG_DEBUG, "closing fd: {} (proxy -> process) of {}",
              proxy_to_process, pid);
       close(proxy_to_process);
+      proxy_to_process = -1;
     }
   }
 
@@ -287,6 +288,7 @@ struct process_t {
       logmsg(LOG_DEBUG, "closing fd: {} (process -> proxy) of {}",
              process_to_proxy, pid);
       close(process_to_proxy);
+      process_to_proxy = -1;
     }
   }
 
