@@ -239,15 +239,20 @@ class JudgeDaemon
     public function handleSignal(int $signal): void
     {
         logmsg(LOG_NOTICE, "Signal $signal received.");
-        if ($signal === SIGHUP) {
-            logmsg(LOG_NOTICE, "SIGHUP received, restarting.");
-            $this->exitsignalled = true;
-        } elseif ($signal === SIGUSR1) {
-            $this->gracefulexitsignalled = true;
-            logmsg(LOG_NOTICE, "SIGUSR1 received, finishing current judging and exiting.");
-        } else {
-            $this->exitsignalled = true;
-            logmsg(LOG_NOTICE, "Received signal, exiting.");
+        switch ($signal) {
+            case SIGHUP:
+            case SIGINT:   // Ctrl+C
+            case SIGTERM:
+            case SIGUSR1:
+                $this->gracefulexitsignalled = true;
+                $this->exitsignalled = true;
+                logmsg(LOG_NOTICE, "Finishing current judging and exiting.");
+                break;
+            case SIGQUIT:  // Ctrl+\
+                $this->gracefulexitsignalled = false;
+                $this->exitsignalled = true;
+                logmsg(LOG_NOTICE, "Hard exit requested, aborting current judging.");
+                break;
         }
     }
 
@@ -2837,9 +2842,10 @@ class JudgeDaemon
                 return null;
             } else {
                 // Child process: reset signal handlers to default.
-                pcntl_signal(SIGTERM, SIG_DFL);
-                pcntl_signal(SIGINT, SIG_DFL);
                 pcntl_signal(SIGHUP, SIG_DFL);
+                pcntl_signal(SIGINT, SIG_DFL);
+                pcntl_signal(SIGQUIT, SIG_DFL);
+                pcntl_signal(SIGTERM, SIG_DFL);
                 pcntl_signal(SIGUSR1, SIG_DFL);
 
                 // The child should use its own curl handle to avoid issues with sharing handles
@@ -2938,9 +2944,19 @@ class JudgeDaemon
 
     private function initsignals(): void
     {
-        pcntl_signal(SIGTERM, self::signalHandler(...));
-        pcntl_signal(SIGINT, self::signalHandler(...));
+        if (!function_exists('pcntl_signal')) {
+            logmsg(LOG_INFO, "Signal handling not available");
+            return;
+        }
+
+        logmsg(LOG_DEBUG, "Installing signal handlers");
+
+        // Install signal handler for HANGUP, INTERRUPT, QUIT, TERMINATE and USR1
+        // signals. All but the QUIT signal trigger a graceful shutdown.
         pcntl_signal(SIGHUP, self::signalHandler(...));
+        pcntl_signal(SIGINT, self::signalHandler(...));
+        pcntl_signal(SIGQUIT, self::signalHandler(...));
+        pcntl_signal(SIGTERM, self::signalHandler(...));
         pcntl_signal(SIGUSR1, self::signalHandler(...));
     }
 }
