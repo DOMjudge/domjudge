@@ -1502,7 +1502,9 @@ int main(int argc, char **argv)
 				if ( pid==child_pid ) break;
 			}
 
-			pump_pipes(&readfds, data_read, data_passed);
+			if ( r > 0 ) {
+				pump_pipes(&readfds, data_read, data_passed);
+			}
 		}
 
 		/* Set the pipe filedescriptors to non-blocking I/O: the loop below
