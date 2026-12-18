@@ -2013,7 +2013,8 @@ class JudgeDaemon
         ?string $compare_args,
         array $run_config,
         array $compare_config,
-        ?int $judgetaskid = null
+        ?int $judgetaskid = null,
+        int $output_storage_limit = -1
     ) : Verdict {
         // Record some state so that we can properly reset it later in the finally block
         $oldCwd = getcwd();
@@ -2331,11 +2332,11 @@ class JudgeDaemon
 
             if (is_readable("$realWorkdir/feedback/judgeerror.txt") && filesize("$realWorkdir/feedback/judgeerror.txt") > 0) {
                 appendToFile("$realWorkdir/feedback/judgemessage.txt", "\n---------- output validator (error) messages ----------\n");
-                appendToFile("$realWorkdir/feedback/judgemessage.txt", file_get_contents("$realWorkdir/feedback/judgeerror.txt"));
+                appendToFile("$realWorkdir/feedback/judgemessage.txt", dj_file_get_contents("$realWorkdir/feedback/judgeerror.txt", $output_storage_limit));
             }
 
             logmsg(LOG_DEBUG, "checking compare script exit status: $exitcode");
-            $compare_tmp = is_readable("compare.tmp") ? file_get_contents("compare.tmp") : "";
+            $compare_tmp = is_readable("compare.tmp") ? dj_file_get_contents("compare.tmp", $output_storage_limit) : "";
             $compare_meta_ini = $this->readMetadata('compare.meta');
             $compareTimedOut = false;
             if (isset($compare_meta_ini['internal-error'])) {
@@ -2354,7 +2355,7 @@ class JudgeDaemon
                 appendToFile("$realWorkdir/feedback/judgemessage.txt", "\n---------- output validator (stdout) messages ----------\n");
                 appendToFile("$realWorkdir/feedback/judgemessage.txt", $compare_tmp);
             }
-            $compare_err = is_readable("compare.err") ? file_get_contents("compare.err") : "";
+            $compare_err = is_readable("compare.err") ? dj_file_get_contents("compare.err", $output_storage_limit) : "";
             if ($compare_err !== '') {
                 appendToFile("$realWorkdir/feedback/judgemessage.txt", "\n---------- output validator (stderr) messages ----------\n");
                 appendToFile("$realWorkdir/feedback/judgemessage.txt", $compare_err);
@@ -2400,7 +2401,7 @@ class JudgeDaemon
             // Log compare errors
             if ($verdict === Verdict::COMPARE_ERROR && !$compareTimedOut) {
                 logmsg(LOG_ERR, sprintf("Comparing failed with exitcode %d, compare script output:\n%s",
-                    $exitcode, file_get_contents("$realWorkdir/feedback/judgemessage.txt")));
+                    $exitcode, dj_file_get_contents("$realWorkdir/feedback/judgemessage.txt", $output_storage_limit)));
             }
 
             return $verdict;
@@ -2413,7 +2414,7 @@ class JudgeDaemon
 
                 if (is_readable("$realWorkdir/runguard.err") && filesize("$realWorkdir/runguard.err") > 0) {
                     appendToFile("$realWorkdir/system.out", "\n********** runguard stderr follows **********\n");
-                    appendToFile("$realWorkdir/system.out", file_get_contents("$realWorkdir/runguard.err"));
+                    appendToFile("$realWorkdir/system.out", dj_file_get_contents("$realWorkdir/runguard.err", $output_storage_limit));
                 }
 
                 $runpipePath = dirname($realWorkdir, 2) . '/dj-bin/runpipe';
@@ -2592,7 +2593,8 @@ class JudgeDaemon
                 $compare_config['compare_args'],
                 $run_config,
                 $compare_config,
-                $judgeTask['judgetaskid']
+                $judgeTask['judgetaskid'],
+                $output_storage_limit
             );
 
             $result = str_replace('_', '-', strtolower($verdict->name));
