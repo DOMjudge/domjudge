@@ -3,6 +3,7 @@
 namespace App\Controller\Team;
 
 use App\Controller\BaseController;
+use App\Service\AuthorizedUserService;
 use App\Service\ConfigurationService;
 use App\Service\DOMJudgeService;
 use App\Service\EventLogService;
@@ -23,6 +24,7 @@ use Symfony\Component\Security\Http\Attribute\IsGranted;
 class LanguageController extends BaseController
 {
     public function __construct(
+        protected readonly AuthorizedUserService $authService,
         protected readonly ConfigurationService $config,
         EntityManagerInterface $em,
         protected readonly EventLogService $eventLogService,
@@ -39,7 +41,7 @@ class LanguageController extends BaseController
         if (!$languagesEnabled) {
             throw new BadRequestHttpException("You are not allowed to view this page.");
         }
-        $currentContest = $this->dj->getCurrentContest();
+        $currentContest = $this->dj->getCurrentContest($this->authService->getUser()->getTeam()->getTeamid());
         $languages = $this->dj->getAllowedLanguagesForContest($currentContest);
         return $this->render('team/languages.html.twig', ['languages' => $languages]);
     }

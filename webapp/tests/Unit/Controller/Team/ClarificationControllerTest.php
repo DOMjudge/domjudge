@@ -2,7 +2,10 @@
 
 namespace App\Tests\Unit\Controller\Team;
 
+use App\DataFixtures\Test\DemoPreStartContestFixture;
+use App\Entity\ContestProblem;
 use App\Tests\Unit\BaseTestCase;
+use Doctrine\ORM\EntityManagerInterface;
 
 class ClarificationControllerTest extends BaseTestCase
 {
@@ -25,5 +28,23 @@ class ClarificationControllerTest extends BaseTestCase
         // Now check if we actually have this clarification.
         self::assertSelectorExists('html:contains("C")');
         self::assertSelectorExists('html:contains("I don\'t understand this problem")');
+    }
+
+    public function testClarificationsByProblemAccessControl(): void
+    {
+        $this->verifyPageResponse('GET', '/team/clarifications/by-problem/hello', 200);
+
+        /** @var EntityManagerInterface $em */
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+        $em->getRepository(ContestProblem::class)->findByProblemAndContest('demo', 'hello')->setAllowSubmit(false);
+        $em->flush();
+
+        $this->verifyPageResponse('GET', '/team/clarifications/by-problem/hello', 404);
+
+        $em->getRepository(ContestProblem::class)->findByProblemAndContest('demo', 'hello')->setAllowSubmit(true);
+        $em->flush();
+        $this->loadFixture(DemoPreStartContestFixture::class);
+
+        $this->verifyPageResponse('GET', '/team/clarifications/by-problem/hello', 404);
     }
 }

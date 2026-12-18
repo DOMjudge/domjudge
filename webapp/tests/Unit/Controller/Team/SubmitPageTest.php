@@ -2,7 +2,12 @@
 
 namespace App\Tests\Unit\Controller\Team;
 
+use App\DataFixtures\Test\DemoPreStartContestFixture;
+use App\DataFixtures\Test\DummyProblemFixture;
+use App\Entity\ContestProblem;
+use App\Entity\Problem;
 use App\Tests\Unit\BaseTestCase;
+use Doctrine\ORM\EntityManagerInterface;
 
 class SubmitPageTest extends BaseTestCase
 {
@@ -145,5 +150,43 @@ class SubmitPageTest extends BaseTestCase
             $modalLinks = $crawler->filter('a[data-ajax-modal][href*="team/submit"]');
             static::assertCount(0, $modalLinks);
         });
+    }
+
+    public function testSubmitProblemAccessControl(): void
+    {
+        $this->loadFixture(DummyProblemFixture::class);
+        /** @var EntityManagerInterface $em */
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+        $helloId = $em->getRepository(ContestProblem::class)->findByProblemAndContest('demo', 'hello')->getProblem()->getProbid();
+        $dummyId = $this->resolveReference(DummyProblemFixture::class . ':0', Problem::class);
+
+        // Submittable problem in running contest succeeds (page and modal).
+        $this->verifyPageResponse('GET', "/team/submit/$helloId", 200);
+        static::assertStringContainsString('Hello World', $this->client->getResponse()->getContent());
+        $this->verifyPageResponse('GET', "/team/submit/$helloId", 200, null, true);
+        static::assertStringContainsString('Hello World', $this->client->getResponse()->getContent());
+
+        // Problem not linked to the current contest returns 404.
+        foreach ([false, true] as $ajax) {
+            $this->verifyPageResponse('GET', "/team/submit/$dummyId", 404, null, $ajax);
+            static::assertStringNotContainsString('Dummy problem', $this->client->getResponse()->getContent());
+        }
+
+        // Problem with allowSubmit disabled returns 404.
+        $em->getRepository(ContestProblem::class)->findByProblemAndContest('demo', 'hello')->setAllowSubmit(false);
+        $em->flush();
+        foreach ([false, true] as $ajax) {
+            $this->verifyPageResponse('GET', "/team/submit/$helloId", 404, null, $ajax);
+            static::assertStringNotContainsString('Hello World', $this->client->getResponse()->getContent());
+        }
+
+        // Problem in a contest that has not yet started returns 404.
+        $em->getRepository(ContestProblem::class)->findByProblemAndContest('demo', 'hello')->setAllowSubmit(true);
+        $em->flush();
+        $this->loadFixture(DemoPreStartContestFixture::class);
+        foreach ([false, true] as $ajax) {
+            $this->verifyPageResponse('GET', "/team/submit/$helloId", 404, null, $ajax);
+            static::assertStringNotContainsString('Hello World', $this->client->getResponse()->getContent());
+        }
     }
 }

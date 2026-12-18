@@ -3,6 +3,7 @@
 namespace App\Tests\Unit\Controller;
 
 use PHPUnit\Framework\Attributes\DataProvider;
+use App\DataFixtures\Test\DemoPreStartContestFixture;
 use App\DataFixtures\Test\EnableSelfregisterFixture;
 use App\DataFixtures\Test\EnableSelfregisterSecondCategoryFixture;
 use App\DataFixtures\Test\SampleSubmissionsInBucketsFixture;
@@ -535,5 +536,28 @@ class PublicControllerTest extends BaseTestCase
         );
         // Newest first.
         self::assertSame(['correct', 'rejected', 'compiler-error'], $verdicts);
+    }
+
+    public function testSubmissionsPageAccessControl(): void
+    {
+        $this->withChangedConfiguration('show_teams_submissions', false, function (): void {
+            $this->verifyPageResponse('GET', '/public/submissions/team/exteam/problem/hello', 404);
+        });
+
+        $this->verifyPageResponse('GET', '/public/submissions/team/exteam/problem/hello', 200);
+
+        // Hidden team should not be accessible.
+        $this->verifyPageResponse('GET', '/public/submissions/team/domjudge/problem/hello', 404);
+
+        /** @var EntityManagerInterface $em */
+        $em = self::getContainer()->get(EntityManagerInterface::class);
+        $em->getRepository(ContestProblem::class)->findByProblemAndContest('demo', 'hello')->setAllowSubmit(false);
+        $em->flush();
+        $this->verifyPageResponse('GET', '/public/submissions/team/exteam/problem/hello', 404);
+
+        $em->getRepository(ContestProblem::class)->findByProblemAndContest('demo', 'hello')->setAllowSubmit(true);
+        $em->flush();
+        $this->loadFixture(DemoPreStartContestFixture::class);
+        $this->verifyPageResponse('GET', '/public/submissions/team/exteam/problem/hello', 404);
     }
 }

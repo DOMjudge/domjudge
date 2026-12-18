@@ -5,6 +5,7 @@ namespace App\Controller\Team;
 use App\Controller\BaseController;
 use App\Entity\Clarification;
 use App\Entity\Contest;
+use App\Entity\ContestProblem;
 use App\Entity\Problem;
 use App\Entity\Team;
 use App\Form\Type\TeamClarificationType;
@@ -55,25 +56,15 @@ class ClarificationController extends BaseController
         $team    = $user->getTeam();
         $teamId  = $team->getTeamid();
         $contest = $this->dj->getCurrentContest($teamId);
-        if (!$contest) {
-            throw new NotFoundHttpException('No active contest');
+        if (!$contest || !$contest->getFreezeData()->started()) {
+            throw new NotFoundHttpException(sprintf('Problem %s not found or not available', $probId));
         }
 
-        $problem = $this->em->getRepository(Problem::class)->findByExternalId($probId);
-        if ($problem === null) {
-            throw new NotFoundHttpException(sprintf('Problem %s not found', $probId));
+        $contestProblem = $this->em->getRepository(ContestProblem::class)->findByProblemAndContest($contest, $probId);
+        if (!$contestProblem || !$contestProblem->getAllowSubmit()) {
+            throw new NotFoundHttpException(sprintf('Problem %s not found or not available', $probId));
         }
-        $contestProblem = $problem->getContestProblems();
-        $foundProblemInContest = false;
-        foreach ($contestProblem as $cp) {
-            if ($cp->getContest()->getCid() === $contest->getCid()) {
-                $foundProblemInContest = true;
-                break;
-            }
-        }
-        if (!$foundProblemInContest) {
-            throw new NotFoundHttpException(sprintf('Problem %s not in current contest', $probId));
-        }
+        $problem = $contestProblem->getProblem();
 
         /** @var Clarification[] $clarifications */
         $clarifications = $this->clarificationService->getQueryBuilder(
