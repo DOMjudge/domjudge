@@ -17,7 +17,7 @@ use Symfony\Component\Validator\Constraints as Assert;
     'charset' => 'utf8mb4',
     'comment' => 'Hostnames of the autojudgers',
 ])]
-#[ORM\UniqueConstraint(name: 'hostname', columns: ['hostname'])]
+#[ORM\UniqueConstraint(name: 'judgehostidentifier', columns: ['hostname', 'hardwareid'])]
 class Judgehost
 {
     #[ORM\Id]
@@ -30,6 +30,9 @@ class Judgehost
     #[ORM\Column(length: 64, options: ['comment' => 'Resolvable hostname of judgehost'])]
     #[Assert\Regex(pattern: '/^[A-Za-z0-9_\-.]*$/', message: 'Invalid hostname. Only characters in [A-Za-z0-9_\-.] are allowed.')]
     private string $hostname;
+
+    #[ORM\Column(length: 64, options: ['comment' => 'Unique machine identifier of judgehost'])]
+    private ?string $hardwareid;
 
     #[ORM\Column(options: ['comment' => 'Should this host take on judgings?', 'default' => 1])]
     private bool $enabled = true;
@@ -78,6 +81,17 @@ class Judgehost
     public function getHostname(): string
     {
         return $this->hostname;
+    }
+
+    public function setHardwareid(string $hardwareid): Judgehost
+    {
+        $this->hardwareid = $hardwareid;
+        return $this;
+    }
+
+    public function getHardwareid(): string
+    {
+        return $this->hardwareid;
     }
 
     public function getShortDescription(): string
