@@ -78,6 +78,7 @@ abstract class AbstractApiController extends AbstractFOSRestController
             }
             if ($filterBeforeContest) {
                 $qb->andWhere('c.starttime <= :now')
+                   ->andWhere('c.starttimeEnabled = 1')
                    ->setParameter('now', $now);
             }
         }

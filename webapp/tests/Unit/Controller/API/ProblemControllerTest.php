@@ -5,7 +5,9 @@ namespace App\Tests\Unit\Controller\API;
 use PHPUnit\Framework\Attributes\DataProvider;
 use App\DataFixtures\Test\AddProblemAttachmentFixture;
 use App\DataFixtures\Test\DummyProblemFixture;
+use App\Entity\Contest;
 use App\Entity\Problem;
+use Doctrine\ORM\EntityManagerInterface;
 
 class ProblemControllerTest extends BaseTestCase
 {
@@ -212,5 +214,22 @@ class ProblemControllerTest extends BaseTestCase
         }
         $url = $this->helperGetEndpointURL($apiEndpoint, $id) . '/statement';
         $this->verifyApiJsonResponse('GET', $url, 404, $this->apiUser);
+    }
+
+    public function testDelayedContestHidesProblemsFromNonApiReader(): void
+    {
+        $em = static::getContainer()->get(EntityManagerInterface::class);
+        $contest = $em->getRepository(Contest::class)->findOneBy(['shortname' => 'demo']);
+        $contest->setStarttimeEnabled(false);
+        $em->flush();
+
+        $url = $this->helperGetEndpointURL($this->apiEndpoint);
+        $problems = $this->verifyApiJsonResponse('GET', $url, 200, $this->apiUser);
+        if ($this->apiUser === 'admin') {
+            self::assertCount(5, $problems);
+        } else {
+            self::assertSame([], $problems);
+            $this->verifyApiJsonResponse('GET', $url . '/hello/statement', 404, $this->apiUser);
+        }
     }
 }
