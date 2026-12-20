@@ -11,6 +11,7 @@ use App\Entity\Language;
 use App\Entity\Problem;
 use App\Entity\RankCache;
 use App\Entity\Rejudging;
+use App\Entity\ScoreboardType;
 use App\Entity\Submission;
 use App\Entity\Team;
 use App\Entity\TeamCategory;
@@ -568,6 +569,131 @@ class ScoreboardIntegrationTest extends KernelTestCase
             static::assertEquals(1, $this->ss->calculateTeamRank($this->contest, $this->teams[1], null, $jury));
             static::assertEquals(1, $this->ss->calculateTeamRank($this->contest, $this->teams[2], null, $jury));
         }
+    }
+
+    public function testAtcoderWrongSubmissionsAfterAcceptanceDoNotAddPenalty(): void
+    {
+        $this->setConfig('score_in_seconds', true);
+        $this->contest
+            ->setScoreboardType(ScoreboardType::ATCODER)
+            ->setPenaltyTime(1);
+
+        $lang = $this->em->getRepository(Language::class)->findByExternalId('cpp');
+        $this->createSubmission($lang, $this->problems[0], $this->teams[0], 5 * 60, 'correct');
+        $this->createSubmission($lang, $this->problems[0], $this->teams[0], 8 * 60, 'wrong-answer');
+        $this->createSubmission($lang, $this->problems[0], $this->teams[0], 9 * 60, 'correct');
+        $this->createSubmission($lang, $this->problems[0], $this->teams[1], 5 * 60, 'correct');
+        $this->recalcScoreCaches();
+
+        $scoreboard = $this->ss->getScoreboard($this->contest, true);
+        $acceptedAfterWrongId = $this->teams[0]->getTeamid();
+        $comparisonTeamId = $this->teams[1]->getTeamid();
+        $problemId = $this->problems[0]->getProbid();
+
+        self::assertSame(300, $scoreboard->getScores()[$acceptedAfterWrongId]->totalTime);
+        self::assertSame(1, $scoreboard->getMatrix()[$acceptedAfterWrongId][$problemId]->numSubmissions);
+        self::assertSame(
+            $scoreboard->getScores()[$comparisonTeamId]->totalTime,
+            $scoreboard->getScores()[$acceptedAfterWrongId]->totalTime
+        );
+        self::assertSame(
+            $scoreboard->getScores()[$comparisonTeamId]->rank,
+            $scoreboard->getScores()[$acceptedAfterWrongId]->rank
+        );
+    }
+
+    public function testAtcoderScoreboardOrdering(): void
+    {
+        $this->contest
+            ->setScoreboardType(ScoreboardType::ATCODER)
+            ->setPenaltyTime(1)
+            ->setRuntimeAsScoreTiebreaker(true);
+        $this->teams[2]->setPenalty(3);
+
+        $lang = $this->em->getRepository(Language::class)->findByExternalId('cpp');
+        $this->createSubmissionWithRuntime($lang, $this->problems[0], $this->teams[0], 5 * 60 + 20, 3.0);
+        $this->createSubmissionWithRuntime($lang, $this->problems[1], $this->teams[0], 10 * 60, 3.0);
+
+        $this->createSubmissionWithRuntime($lang, $this->problems[0], $this->teams[1], 1 * 60, 1.0);
+        $this->createSubmission($lang, $this->problems[1], $this->teams[1], 8 * 60, 'wrong-answer');
+        $this->createSubmissionWithRuntime($lang, $this->problems[1], $this->teams[1], 9 * 60 + 30, 1.0);
+
+        $this->createSubmissionWithRuntime($lang, $this->problems[0], $this->teams[2], 1 * 60, 5.0);
+        $this->createSubmissionWithRuntime($lang, $this->problems[1], $this->teams[2], 8 * 60, 5.0);
+        $this->recalcScoreCaches();
+
+        $expectedScores = [
+            ['team' => $this->teams[0], 'rank' => 1, 'solved' => 2, 'time' => 10, 'runtime' => 6000],
+            ['team' => $this->teams[1], 'rank' => 1, 'solved' => 2, 'time' => 10, 'runtime' => 2000],
+            ['team' => $this->teams[2], 'rank' => 3, 'solved' => 2, 'time' => 11, 'runtime' => 10000],
+        ];
+        foreach ([false, true] as $jury) {
+            $scoreboard = $this->ss->getScoreboard($this->contest, $jury);
+            static::assertScoresMatch($expectedScores, $scoreboard);
+            // The matrix keeps the raw solve time in seconds; the scoreboard
+            // template applies the configured resolution when rendering it.
+            static::assertEquals(
+                320,
+                $scoreboard->getMatrix()[$this->teams[0]->getTeamid()][$this->problems[0]->getProbid()]->time
+            );
+        }
+    }
+
+    public function testAtcoderScoreboardOrderingInSeconds(): void
+    {
+        $this->setConfig('score_in_seconds', true);
+        $this->contest
+            ->setScoreboardType(ScoreboardType::ATCODER)
+            ->setPenaltyTime(1)
+            ->setRuntimeAsScoreTiebreaker(true);
+        $this->teams[2]->setPenalty(3);
+
+        $lang = $this->em->getRepository(Language::class)->findByExternalId('cpp');
+        $this->createSubmission($lang, $this->problems[0], $this->teams[0], 5 * 60 + 20, 'correct');
+        $this->createSubmission($lang, $this->problems[1], $this->teams[0], 10 * 60, 'correct');
+
+        $this->createSubmission($lang, $this->problems[0], $this->teams[1], 1 * 60, 'correct');
+        $this->createSubmission($lang, $this->problems[1], $this->teams[1], 8 * 60, 'wrong-answer');
+        $this->createSubmission($lang, $this->problems[1], $this->teams[1], 9 * 60 + 30, 'correct');
+
+        $this->createSubmission($lang, $this->problems[0], $this->teams[2], 1 * 60, 'correct');
+        $this->createSubmission($lang, $this->problems[1], $this->teams[2], 8 * 60, 'correct');
+        $this->recalcScoreCaches();
+
+        $expectedScores = [
+            ['team' => $this->teams[0], 'rank' => 1, 'solved' => 2, 'time' => 600],
+            ['team' => $this->teams[1], 'rank' => 2, 'solved' => 2, 'time' => 630],
+            ['team' => $this->teams[2], 'rank' => 3, 'solved' => 2, 'time' => 660],
+        ];
+        foreach ([false, true] as $jury) {
+            $scoreboard = $this->ss->getScoreboard($this->contest, $jury);
+            static::assertScoresMatch($expectedScores, $scoreboard);
+            static::assertEquals(
+                320,
+                $scoreboard->getMatrix()[$this->teams[0]->getTeamid()][$this->problems[0]->getProbid()]->time
+            );
+        }
+    }
+
+    public function testAtcoderScoreboardFreezeUsesAudienceSpecificScores(): void
+    {
+        $this->contest
+            ->setScoreboardType(ScoreboardType::ATCODER)
+            ->setFreezetimeString('+00:05:00');
+
+        $lang = $this->em->getRepository(Language::class)->findByExternalId('cpp');
+        $this->createSubmission($lang, $this->problems[0], $this->teams[0], 3 * 60, 'correct');
+        $this->createSubmission($lang, $this->problems[0], $this->teams[1], 4 * 60, 'correct');
+        $this->createSubmission($lang, $this->problems[1], $this->teams[1], 6 * 60, 'correct');
+        $this->recalcScoreCaches();
+
+        $publicScoreboard = $this->ss->getScoreboard($this->contest, false);
+        $juryScoreboard = $this->ss->getScoreboard($this->contest, true);
+
+        self::assertSame(1, $publicScoreboard->getScores()[$this->teams[0]->getTeamid()]->rank);
+        self::assertSame(2, $publicScoreboard->getScores()[$this->teams[1]->getTeamid()]->rank);
+        self::assertSame(1, $juryScoreboard->getScores()[$this->teams[1]->getTeamid()]->rank);
+        self::assertSame(2, $juryScoreboard->getScores()[$this->teams[0]->getTeamid()]->rank);
     }
 
     /**

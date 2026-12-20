@@ -291,6 +291,8 @@ readonly class ImportExportService
         }
 
         $isUpdate = $contest !== null;
+        $oldScoreboardType = $contest?->getScoreboardType();
+        $oldPenaltyTime = $contest?->getPenaltyTime();
         $fail = function (string $msg) use (&$errorMessage, $isUpdate, $contest): false {
             if ($isUpdate) {
                 $this->em->refresh($contest);
@@ -424,7 +426,7 @@ readonly class ImportExportService
             $contest->setScoreboardtype($scoreboardType);
         }
 
-        if ($contest->getScoreboardType() === ScoreboardType::PASS_FAIL) {
+        if ($contest->getScoreboardType() !== ScoreboardType::SCORE) {
             $penaltyTime = $data['penalty_time'] ?? $data['penalty-time'] ?? $data['penalty'] ?? null;
             if ($penaltyTime !== null) {
                 if (!is_int($penaltyTime) && (!is_string($penaltyTime) || (!is_numeric($penaltyTime) && !Utils::isRelTime($penaltyTime)))) {
@@ -547,6 +549,14 @@ readonly class ImportExportService
         }
 
         $this->em->flush();
+        if (
+            $isUpdate &&
+            $contest !== null &&
+            ($contest->getScoreboardType() !== $oldScoreboardType ||
+                $contest->getPenaltyTime() !== $oldPenaltyTime)
+        ) {
+            $this->scoreboardService->refreshRankCache($contest);
+        }
         return true;
     }
 

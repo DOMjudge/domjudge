@@ -200,7 +200,8 @@ class ScoreboardController extends AbstractApiController
                     solved: $matrixItem->isCorrect,
                 );
 
-                if ($contest->getRuntimeAsScoreTiebreaker()) {
+                if ($contest->getScoreboardType() === ScoreboardType::PASS_FAIL &&
+                    $contest->getRuntimeAsScoreTiebreaker()) {
                     $problem->fastestSubmission = $matrixItem->isCorrect && $scoreboard->isFastestSubmission($teamScore->team, $contestProblem);
                     if ($matrixItem->isCorrect) {
                         $problem->runtime = $matrixItem->runtime;
@@ -223,7 +224,8 @@ class ScoreboardController extends AbstractApiController
 
             $totalScore = $isScoring ? (float)$teamScore->score : null;
 
-            if ($contest->getRuntimeAsScoreTiebreaker()) {
+            if ($contest->getScoreboardType() === ScoreboardType::PASS_FAIL &&
+                $contest->getRuntimeAsScoreTiebreaker()) {
                 $score = new Score(
                     numSolved: $teamScore->numPoints,
                     totalRuntime: $teamScore->totalRuntime,

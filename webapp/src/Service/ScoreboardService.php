@@ -613,18 +613,22 @@ class ScoreboardService
         $totalTime = [];
         $totalRuntime = [];
         $timeOfLastCorrect = [];
+        $totalWrongPenalty = [];
         $score = [];
+        $penaltyTime      = $contest->getPenaltyTime();
+        $scoreIsInSeconds = (bool)$this->config->get('score_in_seconds');
+        $teamPenalty = $team->getPenalty() * ($scoreIsInSeconds ? 60 : 1);
         foreach ($variants as $variant => $isRestricted) {
             $numCorrect[$variant] = 0;
             $numPoints[$variant] = 0;
-            $totalTime[$variant] = $team->getPenalty();
+            $totalTime[$variant] = $contest->getScoreboardType() === ScoreboardType::ATCODER
+                ? $teamPenalty
+                : $team->getPenalty();
             $totalRuntime[$variant] = 0;
             $timeOfLastCorrect[$variant] = 0;
+            $totalWrongPenalty[$variant] = 0;
             $score[$variant] = RankCache::DEFAULT_SCORE;
         }
-
-        $penaltyTime      = $contest->getPenaltyTime();
-        $scoreIsInSeconds = (bool)$this->config->get('score_in_seconds');
 
         // Fetch the score cache cells of the problems that are in the contest. This only needs a
         // few columns, so do not load entities for them.
@@ -674,6 +678,7 @@ class ScoreboardService
                         $scoreIsInSeconds
                     );
                     $timeOfLastCorrect[$variant] = max($timeOfLastCorrect[$variant], $solveTimeForProblem);
+                    $totalWrongPenalty[$variant] += $penalty;
                     $totalTime[$variant] += $solveTimeForProblem + $penalty;
                     $totalRuntime[$variant] += (int)$scoreCacheCell['runtime_' . $suffix];
                     // For pass-fail contests, also add the score here (even though it's not really used)
@@ -685,6 +690,11 @@ class ScoreboardService
         }
 
         foreach ($variants as $variant => $isRestricted) {
+            if ($contest->getScoreboardType() === ScoreboardType::ATCODER && $numCorrect[$variant] > 0) {
+                $totalTime[$variant] = $timeOfLastCorrect[$variant]
+                    + $totalWrongPenalty[$variant]
+                    + $teamPenalty;
+            }
             $scoreKey[$variant] = self::getScoreKey(
                 $contest,
                 $numPoints[$variant],
@@ -782,6 +792,16 @@ class ScoreboardService
         return implode(',', $scoreKeyArray);
     }
 
+    public static function getAtCoderScoreKey(int $numSolved, int $totalTime): string
+    {
+        // Unlike the ICPC key, AtCoder has no last-solve-time tiebreaker.
+        $scoreKeyArray = [
+            self::convertToScoreKeyElement($numSolved),
+            self::convertToScoreKeyElement($totalTime, Order::Ascending),
+        ];
+        return implode(',', $scoreKeyArray);
+    }
+
     public static function getRuntimeScoreKey(int $numSolved, int $totalRuntime): string
     {
         // When runtime is the tiebreaker, it takes the place of the penalty time: that is also
@@ -824,6 +844,14 @@ class ScoreboardService
             }
 
             return self::getICPCScoreKey($numPoints, $totalTime, $timeOfLastSolved);
+        }
+
+        if ($contest->getScoreboardType() === ScoreboardType::ATCODER) {
+            if (($numCorrect ?? $numPoints) === 0) {
+                return RankCache::EMPTY_SORT_KEY;
+            }
+
+            return self::getAtCoderScoreKey($numPoints, $totalTime);
         }
 
         // TODO: Any tie breakers?
@@ -1200,7 +1228,7 @@ class ScoreboardService
             $data['showAffiliations']     = $this->config->get('show_affiliations');
             $data['showPending']          = $this->config->get('show_pending');
             $data['showTeamSubmissions']  = $this->config->get('show_teams_submissions');
-            $data['scoreInSeconds']       = $this->config->get('score_in_seconds');
+            $data['scoreInSeconds']       = (bool)$this->config->get('score_in_seconds');
             $data['maxWidth']             = $this->config->get('team_column_width');
         }
 

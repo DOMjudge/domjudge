@@ -311,6 +311,21 @@ class ImportExportServiceTest extends BaseTestCase
             [],
             25,
         ];
+        yield [
+            [
+                'name'             => 'AtCoder Contest',
+                'short-name'       => 'atcoder-contest',
+                'duration'         => '5:00:00',
+                'start-time'       => '2020-01-01T12:34:56+02:00',
+                'scoreboard_type'  => 'atcoder',
+                'penalty_time'     => 15,
+            ],
+            'atcoder-contest',
+            '2020-01-01 10:34:56 UTC',
+            null,
+            [],
+            15,
+        ];
         // Scoring contest with problems: verify problems get scoring type.
         yield [
             [

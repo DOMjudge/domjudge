@@ -15,14 +15,21 @@ class TeamScoreTest extends TestCase
         // ScoreboardService::updateRankCache starts the total time from the team penalty.
         $rankCache = (new RankCache())->setTotaltimePublic(30)->setTotaltimeRestricted(50);
 
-        self::assertSame(30, (new TeamScore($team, $rankCache, false))->totalTime);
-        self::assertSame(50, (new TeamScore($team, $rankCache, true))->totalTime);
+        self::assertSame(30, (new TeamScore($team, $rankCache, false, false))->totalTime);
+        self::assertSame(50, (new TeamScore($team, $rankCache, true, false))->totalTime);
     }
 
     public function testPenaltyIsUsedWithoutRankCache(): void
     {
         $team = (new Team())->setPenalty(30);
 
-        self::assertSame(30, (new TeamScore($team, null, false))->totalTime);
+        self::assertSame(30, (new TeamScore($team, null, false, false))->totalTime);
+    }
+
+    public function testAtcoderPenaltyFallbackUsesSeconds(): void
+    {
+        $team = (new Team())->setPenalty(30);
+
+        self::assertSame(1800, (new TeamScore($team, null, false, true))->totalTime);
     }
 }

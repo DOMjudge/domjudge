@@ -104,7 +104,7 @@ class ContestType extends AbstractExternalIdEntityType
         ]);
         $builder->add('runtimeAsScoreTiebreaker', CheckboxType::class, [
             'required' => false,
-            'help' => 'Enable this to show runtimes in seconds on scoreboard and use them as tiebreaker instead of penalty. The runtime of a submission is the maximum over all testcases.',
+            'help' => 'For pass-fail contests, enable this to show runtimes in seconds on the scoreboard and use them as tiebreaker instead of penalty. The runtime of a submission is the maximum over all testcases.',
             'attr' => self::TOGGLE_ATTRS,
         ]);
         $builder->add('medalsEnabled', CheckboxType::class, [
@@ -278,6 +278,12 @@ class ContestType extends AbstractExternalIdEntityType
             // For scoring contests, always set penalty time to 0
             if (isset($data['scoreboardType']) && $data['scoreboardType'] === ScoreboardType::SCORE->value) {
                 $data['penaltyTime'] = 0;
+                $event->setData($data);
+            }
+
+            // AtCoder uses penalty time as tiebreaker, so runtime cannot be used.
+            if (isset($data['scoreboardType']) && $data['scoreboardType'] === ScoreboardType::ATCODER->value) {
+                $data['runtimeAsScoreTiebreaker'] = false;
                 $event->setData($data);
             }
         });

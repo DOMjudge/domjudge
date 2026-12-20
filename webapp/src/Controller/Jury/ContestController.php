@@ -274,7 +274,7 @@ class ContestController extends BaseController
                 }
             }
 
-            if ($contest->getScoreboardType() === ScoreboardType::PASS_FAIL) {
+            if ($contest->getScoreboardType() !== ScoreboardType::SCORE) {
                 $contestdata['penalty_time']['value'] .= ' minutes';
             } else {
                 $contestdata['penalty_time']['value'] = '-';
@@ -480,6 +480,8 @@ class ContestController extends BaseController
         $form = $this->createForm(ContestType::class, $contest);
 
         $oldRuntimeAsScoreTiebreaker = $contest->getRuntimeAsScoreTiebreaker();
+        $oldScoreboardType = $contest->getScoreboardType();
+        $oldPenaltyTime = $contest->getPenaltyTime();
 
         // If we are submitting problems, we need to do some reindexing:
         // Problems that already existed on the contest should use the same index as before.
@@ -592,12 +594,14 @@ class ContestController extends BaseController
                     EventLogService::ACTION_DELETE, $contest->getCid(), null, null, false);
             }
 
-            // The tiebreaker is part of the scoreboard sort key, so all sort keys are stale now.
-            // Rebuild them right away: the rank cache is otherwise only updated for teams whose
-            // score changes, which would leave us comparing sort keys of two different kinds.
-            if ($contest->getRuntimeAsScoreTiebreaker() !== $oldRuntimeAsScoreTiebreaker) {
+            // These settings are part of the scoreboard sort key, so rebuild all cached keys.
+            if (
+                $contest->getRuntimeAsScoreTiebreaker() !== $oldRuntimeAsScoreTiebreaker ||
+                $contest->getScoreboardType() !== $oldScoreboardType ||
+                $contest->getPenaltyTime() !== $oldPenaltyTime
+            ) {
                 $scoreboardService->refreshRankCache($contest);
-                $this->addFlash('info', 'The score tiebreaker changed; the scoreboard ranking has been recalculated.');
+                $this->addFlash('info', 'The scoreboard settings changed; the ranking has been recalculated.');
             }
 
             return $this->redirectToRoute('jury_contest', ['contestId' => $contest->getExternalId()]);
