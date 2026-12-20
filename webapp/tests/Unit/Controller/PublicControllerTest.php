@@ -8,6 +8,7 @@ use App\DataFixtures\Test\EnableSelfregisterSecondCategoryFixture;
 use App\DataFixtures\Test\SampleSubmissionsInBucketsFixture;
 use App\DataFixtures\Test\SampleSubmissionsThreeTriesCorrectFixture;
 use App\DataFixtures\Test\SelfRegisteredUserFixture;
+use App\Entity\Clarification;
 use App\Entity\Contest;
 use App\Entity\ContestProblem;
 use App\Entity\Judging;
@@ -23,6 +24,7 @@ use App\Utils\Utils;
 use DateTimeInterface;
 use Doctrine\ORM\EntityManagerInterface;
 use Generator;
+use Symfony\Component\BrowserKit\Cookie;
 use Symfony\Component\DomCrawler\Crawler;
 
 class PublicControllerTest extends BaseTestCase
@@ -130,6 +132,60 @@ class PublicControllerTest extends BaseTestCase
         self::assertSelectorExists('p.nodata:contains("No active contest")');
 
         $this->verifyPageResponse('GET', '/public?static=1&contest=demo', 404);
+    }
+
+    public function testClarificationsHiddenContestNotLoggedIn(): void
+    {
+        $this->hideDemoContest(openToAllTeams: true);
+        $em = static::getContainer()->get(EntityManagerInterface::class);
+        /** @var Contest $contest */
+        $contest = $em->getRepository(Contest::class)->findOneBy(['externalid' => 'demo']);
+        /** @var ContestProblem $contestProblem */
+        $contestProblem = $contest->getProblems()->first();
+        $problem = $contestProblem->getProblem();
+
+        $em->persist((new Clarification())
+            ->setExternalid('secret-clar')
+            ->setContest($contest)
+            ->setProblem($problem)
+            ->setSubmittime(Utils::now())
+            ->setJuryMember('admin')
+            ->setBody('Hidden broadcast clarification')
+            ->setAnswered(true));
+        $em->flush();
+
+        $this->client->getCookieJar()->set(new Cookie('domjudge_cid', 'demo'));
+        $this->verifyPageResponse('GET', '/public/clarifications/secret-clar', 404);
+        $this->verifyPageResponse('GET', '/public/clarifications/by-problem/' . $problem->getExternalid(), 404);
+    }
+
+    public function testClarificationsByProblemBeforeContestStart(): void
+    {
+        $em = static::getContainer()->get(EntityManagerInterface::class);
+        /** @var Contest $contest */
+        $contest = $em->getRepository(Contest::class)->findOneBy(['externalid' => 'demo']);
+        /** @var ContestProblem $contestProblem */
+        $contestProblem = $contest->getProblems()->first();
+        $problem = $contestProblem->getProblem();
+        $url = '/public/clarifications/by-problem/' . $problem->getExternalid();
+
+        $em->persist((new Clarification())
+            ->setExternalid('started-clar')
+            ->setContest($contest)
+            ->setProblem($problem)
+            ->setSubmittime(Utils::now())
+            ->setJuryMember('admin')
+            ->setBody('Public broadcast clarification')
+            ->setAnswered(true));
+        $em->flush();
+
+        $this->verifyPageResponse('GET', $url, 200);
+        self::assertStringContainsString('Public broadcast clarification', $this->client->getResponse()->getContent());
+
+        $contest->setStarttimeEnabled(false);
+        $em->flush();
+
+        $this->verifyPageResponse('GET', $url, 404);
     }
 
     public function testScoreboardWarningMessage(): void

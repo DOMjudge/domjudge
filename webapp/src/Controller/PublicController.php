@@ -322,8 +322,8 @@ class PublicController extends BaseController
     #[Route(path: '/clarifications/by-problem/{probId}', name: 'public_clarification_by_prob')]
     public function viewByProblemAction(Request $request, string $probId): Response
     {
-        $contest = $this->dj->getCurrentContest();
-        if (!$contest) {
+        $contest = $this->dj->getCurrentContest(onlyPublic: true);
+        if (!$contest || !$contest->getFreezeData()->started()) {
             throw new NotFoundHttpException('No active contest');
         }
 
@@ -344,17 +344,14 @@ class PublicController extends BaseController
         }
 
         /** @var Clarification[] $clarifications */
-        $clarifications = [];
-        if ($contest->getStartTimeObject()?->getTimestamp() <= time()) {
-            $clarifications = $this->clarificationService->getQueryBuilder(externalContestId: $contest->getExternalid(), problem: strval($problem->getProbid()))
-                ->select('clar', 'p')
-                ->andWhere('clar.sender IS NULL')
-                ->andWhere('clar.recipient IS NULL')
-                ->addOrderBy('clar.submittime', 'DESC')
-                ->addOrderBy('clar.clarid', 'DESC')
-                ->getQuery()
-                ->getResult();
-        }
+        $clarifications = $this->clarificationService->getQueryBuilder(externalContestId: $contest->getExternalid(), problem: strval($problem->getProbid()))
+            ->select('clar', 'p')
+            ->andWhere('clar.sender IS NULL')
+            ->andWhere('clar.recipient IS NULL')
+            ->addOrderBy('clar.submittime', 'DESC')
+            ->addOrderBy('clar.clarid', 'DESC')
+            ->getQuery()
+            ->getResult();
 
         $data = [
             'clarifications' => $clarifications,
@@ -374,7 +371,7 @@ class PublicController extends BaseController
     public function viewAction(Request $request, string $clarId): Response
     {
         $categories = $this->config->get('clar_categories');
-        $contest    = $this->dj->getCurrentContest();
+        $contest    = $this->dj->getCurrentContest(onlyPublic: true);
         if (!$contest) {
             throw new NotFoundHttpException('No active contest');
         }
