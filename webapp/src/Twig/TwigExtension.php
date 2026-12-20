@@ -931,11 +931,13 @@ JS;
             $mode = '';
         }
 
+        $jsonContext = ['json_encode_options' => JSON_HEX_TAG | JSON_HEX_AMP];
+
         return str_replace('__EDITOR__', $id,
                            sprintf(
                             $editor,
-                            $this->serializer->serialize($source, 'json'),
-                            $this->serializer->serialize($filename, 'json'),
+                            $this->serializer->serialize($source, 'json', $jsonContext),
+                            $this->serializer->serialize($filename, 'json', $jsonContext),
                             $editable ? 'false' : 'true',
                             $mode,
                             $extraForEdit
@@ -966,12 +968,14 @@ $(function() {
 </script>
 HTML;
 
+        $jsonContext = ['json_encode_options' => JSON_HEX_TAG | JSON_HEX_AMP];
+
         return sprintf(
             $editor,
             $editorId,
             $diffId,
-            $this->serializer->serialize($submissionId, 'json'),
-            $this->serializer->serialize($files, 'json'),
+            $this->serializer->serialize($submissionId, 'json', $jsonContext),
+            $this->serializer->serialize($files, 'json', $jsonContext),
         );
     }
 
