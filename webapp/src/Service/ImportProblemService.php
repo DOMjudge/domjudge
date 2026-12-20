@@ -1156,35 +1156,6 @@ readonly class ImportProblemService
             $messages['danger'][] = 'Found multiple custom output validators.';
             return false;
         } else {
-            $tmpzipfiledir = exec("mktemp -d --tmpdir=" .
-                $this->dj->getDomjudgeTmpDir(),
-                $dontcare, $retval);
-            if ($retval != 0) {
-                throw new ServiceUnavailableHttpException(
-                    null, 'Failed to create temporary directory.'
-                );
-            }
-            chmod($tmpzipfiledir, 0700);
-            foreach ($validatorFiles as $validatorFile) {
-                $content = $zip->getFromName($validatorFile);
-                $filebase = basename($validatorFile);
-                $newfilename = $tmpzipfiledir . "/" . $filebase;
-                file_put_contents($newfilename, $content);
-                if ($filebase === 'build' || $filebase === 'run') {
-                    // Mark special files as executable.
-                    chmod($newfilename, 0755);
-                }
-            }
-
-            exec("zip -r -j '$tmpzipfiledir/outputvalidator.zip' '$tmpzipfiledir'",
-                $dontcare, $retval);
-            if ($retval != 0) {
-                throw new ServiceUnavailableHttpException(
-                    null, 'Failed to create ZIP file for output validator.'
-                );
-            }
-
-            $outputValidatorZip = file_get_contents($tmpzipfiledir . '/outputvalidator.zip');
             $outputValidatorName = substr($externalId, 0, 20) . '_cmp';
             if ($this->em->getRepository(Executable::class)->find($outputValidatorName)) {
                 // Avoid name clash.
@@ -1198,17 +1169,10 @@ readonly class ImportProblemService
 
             $combinedRunCompare = $validationMode == 'custom interactive';
 
-            if (!($tempzipFile = tempnam($this->dj->getDomjudgeTmpDir(), "/executable-"))) {
-                throw new ServiceUnavailableHttpException(null, 'Failed to create temporary file.');
-            }
-            file_put_contents($tempzipFile, $outputValidatorZip);
-            $zipArchive = new ZipArchive();
-            $zipArchive->open($tempzipFile, ZipArchive::CREATE);
-
             $executable = new Executable();
             $executable
                 ->setExecid($outputValidatorName)
-                ->setImmutableExecutable($this->dj->createImmutableExecutable($zipArchive))
+                ->setImmutableExecutable($this->dj->createImmutableExecutable($zip, $validatorFiles))
                 ->setDescription(sprintf('output validator for %s', $problem->getName()))
                 ->setType($combinedRunCompare ? 'run' : 'compare');
             $this->em->persist($executable);

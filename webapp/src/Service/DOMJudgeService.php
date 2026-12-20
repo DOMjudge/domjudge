@@ -1291,13 +1291,21 @@ class DOMJudgeService implements ResetInterface
         return $status;
     }
 
-    public function createImmutableExecutable(ZipArchive $zip): ImmutableExecutable
+    /**
+     * @param string[]|null $entries If given, only include ZIP entries with these names.
+     */
+    public function createImmutableExecutable(ZipArchive $zip, ?array $entries = null): ImmutableExecutable
     {
         $propertyFile = 'domjudge-executable.ini';
+        $entrySet = $entries !== null ? array_flip($entries) : null;
         $rank = 0;
         $files = [];
         for ($idx = 0; $idx < $zip->numFiles; $idx++) {
-            $filename = basename($zip->getNameIndex($idx));
+            $entryName = $zip->getNameIndex($idx);
+            if ($entrySet !== null && !isset($entrySet[$entryName])) {
+                continue;
+            }
+            $filename = basename($entryName);
             if ($filename === $propertyFile) {
                 // This file is only for setting metadata of the executable,
                 // see webapp/src/Controller/Jury/ExecutableController.php.
