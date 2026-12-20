@@ -73,7 +73,7 @@
                     const filesSelected = $('#files_selected');
                     filesSelected.addClass('d-none');
 
-                    var fileInfoHtml = '';
+                    const fileList = $('<ul>');
                     const files = event.target.files;
                     let atLeastOneFileRecent = false;
                     for (let file of files) {
@@ -96,13 +96,22 @@
                             className = 'bg-warning';
                             message += ', empty file';
                         }
-                        fileInfoHtml += `<li class="${className}"><span class="filename">${file.name}</span> ${message}</li>`;
+                        const item = $('<li>')
+                            .append($('<span>').addClass('filename').text(file.name))
+                            .append(document.createTextNode(` ${message}`));
+                        if (className) {
+                            item.addClass(className);
+                        }
+                        fileList.append(item);
                     }
-                    let result = '<ul>' + fileInfoHtml + '</ul>';
+                    filesSelected.empty().append(fileList);
                     if(!atLeastOneFileRecent) {
-                        result += '<div class="alert alert-warning">None of the selected files have been recently modified</div>';
+                        filesSelected.append(
+                            $('<div>')
+                                .addClass('alert alert-warning')
+                                .text('None of the selected files have been recently modified')
+                        );
                     }
-                    filesSelected.html(result);
                     filesSelected.removeClass('d-none');
                 });
             }
