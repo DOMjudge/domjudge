@@ -28,5 +28,10 @@
 {% endif %}
 
 <script>
-    MathJax.typeset([document.getElementsByClassName('card-body')]);
+    if (window.MathJax?.typesetPromise) {
+        const elements = document.getElementsByClassName('card-text');
+        if (elements.length > 0) {
+            MathJax.typesetPromise(Array.from(elements));
+        }
+    }
 </script>
