@@ -606,7 +606,9 @@ class Utils
     /**
      * Compute the LCS diff of two lines.
      *
-     * @return array{bool, string}
+     * @return array{bool, list<array{type: 'same'|'del'|'ins', text: string}>, bool}
+     *         Whether the lines differ, the diff segments in order, and whether
+     *         either line was truncated at the token cutoff.
      */
     public static function computeLcsDiff(string $line1, string $line2): array
     {
@@ -630,7 +632,7 @@ class Utils
         }
 
         if ($n1 == $n2 && $n1 == $dp[$n1][$n2]) {
-            return [false, htmlspecialchars($line1) . "\n"];
+            return [false, [['type' => 'same', 'text' => $line1]], false];
         }
 
         // reconstruct lcs
@@ -651,38 +653,35 @@ class Utils
         $lcs = array_reverse($lcs);
 
         // Reconstruct diff.
-        $diff = "";
+        $diff = [];
         $l = count($lcs);
         $i = 0;
         $j = 0;
         for ($k = 0; $k < $l; $k++) {
             while ($i < $n1 && $tokens1[$i] != $lcs[$k]) {
-                $diff .= "<del>" . htmlspecialchars($tokens1[$i]) . "</del> ";
+                $diff[] = ['type' => 'del', 'text' => $tokens1[$i]];
                 $i++;
             }
             while ($j < $n2 && $tokens2[$j] != $lcs[$k]) {
-                $diff .= "<ins>" . htmlspecialchars($tokens2[$j]) . "</ins> ";
+                $diff[] = ['type' => 'ins', 'text' => $tokens2[$j]];
                 $j++;
             }
-            $diff .= $lcs[$k] . " ";
+            $diff[] = ['type' => 'same', 'text' => $lcs[$k]];
             $i++;
             $j++;
         }
-        while ($i < $n1 && ($k >= $l || $tokens1[$i] != $lcs[$k])) {
-            $diff .= "<del>" . htmlspecialchars($tokens1[$i]) . "</del> ";
+        while ($i < $n1) {
+            $diff[] = ['type' => 'del', 'text' => $tokens1[$i]];
             $i++;
         }
-        while ($j < $n2 && ($k >= $l || $tokens2[$j] != $lcs[$k])) {
-            $diff .= "<ins>" . htmlspecialchars($tokens2[$j]) . "</ins> ";
+        while ($j < $n2) {
+            $diff[] = ['type' => 'ins', 'text' => $tokens2[$j]];
             $j++;
         }
 
-        if ($cutoff < count($tokens1) || $cutoff < count($tokens2)) {
-            $diff .= "[cut off rest of line...]";
-        }
-        $diff .= "\n";
+        $truncated = $cutoff < count($tokens1) || $cutoff < count($tokens2);
 
-        return [true, $diff];
+        return [true, $diff, $truncated];
     }
 
     /**

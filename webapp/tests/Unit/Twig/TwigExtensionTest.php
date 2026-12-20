@@ -22,6 +22,7 @@ use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInt
 use Symfony\Component\Security\Core\Authorization\AuthorizationCheckerInterface;
 use Symfony\Component\Serializer\SerializerInterface;
 use Twig\Environment;
+use Twig\Loader\FilesystemLoader;
 
 /**
  * Filters marked `isSafe: ['html']` are put into the page as raw markup, so each has to escape
@@ -57,6 +58,8 @@ class TwigExtensionTest extends TestCase
         $this->serializer = $this->createMock(SerializerInterface::class);
 
         $this->twigEnvironment = $this->createMock(Environment::class);
+        $twig = new Environment(new FilesystemLoader(dirname(__DIR__, 3) . '/templates'));
+        $this->twigEnvironment->method('render')->willReturnCallback($twig->render(...));
         $this->twigExtension = new TwigExtension(
             $this->dj,
             $this->createMock(ConfigurationService::class),
@@ -815,13 +818,20 @@ class TwigExtensionTest extends TestCase
      */
     public function testRunDiffEscapesBothSides(): void
     {
-        $html = $this->twigExtension->runDiff([
-            'output_run'       => self::XSS_PAYLOAD,
-            'output_reference' => 'expected',
-        ]);
+        $cases = [
+            [self::XSS_PAYLOAD, 'expected'],
+            ['actual', self::XSS_PAYLOAD],
+            [self::XSS_PAYLOAD . ' actual', self::XSS_PAYLOAD . ' expected'],
+        ];
+        foreach ($cases as [$team, $reference]) {
+            $html = $this->twigExtension->runDiff([
+                'output_run'       => $team,
+                'output_reference' => $reference,
+            ]);
 
-        self::assertStringNotContainsString('<img', $html);
-        self::assertStringContainsString('&lt;img', $html);
+            self::assertStringNotContainsString('<img', $html);
+            self::assertStringContainsString('&lt;img', $html);
+        }
     }
 
 }

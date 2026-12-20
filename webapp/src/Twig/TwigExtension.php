@@ -830,12 +830,12 @@ class TwigExtension
         // difference too, and treating it as an empty line shows it as fully added or removed.
         $n        = max(count($lines_team), count($lines_ref));
         for ($i = 0; $i < $n; $i++) {
-            $lcs = Utils::computeLcsDiff($lines_team[$i] ?? '', $lines_ref[$i] ?? '');
-            if ($lcs[0] === true) {
+            [$hasDiff, $segments, $truncated] = Utils::computeLcsDiff($lines_team[$i] ?? '', $lines_ref[$i] ?? '');
+            if ($hasDiff) {
                 $firstErr = min($firstErr, $i);
                 $lastErr  = max($lastErr, $i);
             }
-            $diffs[] = $lcs[1];
+            $diffs[] = ['segments' => $segments, 'truncated' => $truncated];
         }
         if ($lastErr === -1) {
             // Both outputs are identical line by line, so there is no difference to center the
@@ -844,23 +844,14 @@ class TwigExtension
             $lastErr  = count($diffs) - 1;
         }
         $contextLines = 5;
-        $firstErr     -= $contextLines;
-        $lastErr      += $contextLines;
-        $firstErr     = max(0, $firstErr);
-        $lastErr      = min(count($diffs) - 1, $lastErr);
-        $result       = "<br/>\n<table class=\"lcsdiff output_text\">\n";
-        if ($firstErr > 0) {
-            $result .= "<tr><td class=\"linenr\">[...]</td><td></td></tr>\n";
-        }
-        for ($i = $firstErr; $i <= $lastErr; $i++) {
-            $result .= "<tr><td class=\"linenr\">" . ($i + 1) . "</td><td>" . $diffs[$i] . "</td></tr>";
-        }
-        if ($lastErr < count($diffs) - 1) {
-            $result .= "<tr><td class=\"linenr\">[...]</td><td></td></tr>\n";
-        }
-        $result .= "</table>\n";
+        $firstErr     = max(0, $firstErr - $contextLines);
+        $lastErr      = min(count($diffs) - 1, $lastErr + $contextLines);
 
-        return $result;
+        return $this->twig->render('jury/partials/run_diff.html.twig', [
+            'rows'        => array_slice($diffs, $firstErr, $lastErr - $firstErr + 1, true),
+            'hasLeading'  => $firstErr > 0,
+            'hasTrailing' => $lastErr < count($diffs) - 1,
+        ]);
     }
 
     /**

@@ -1,0 +1,24 @@
+<br/>
+<table class="lcsdiff output_text">
+{% if hasLeading %}
+<tr><td class="linenr">[...]</td><td></td></tr>
+{% endif %}
+{% for lineIdx, row in rows %}
+<tr><td class="linenr">{{ lineIdx + 1 }}</td><td>
+    {%- for segment in row.segments -%}
+        {%- if segment.type == 'del' -%}
+            <del>{{ segment.text }}</del>
+        {%- elseif segment.type == 'ins' -%}
+            <ins>{{ segment.text }}</ins>
+        {%- else -%}
+            {{ segment.text }}
+        {%- endif -%}
+        {%- if not loop.last or row.truncated %} {% endif -%}
+    {%- endfor -%}
+    {%- if row.truncated %}[cut off rest of line...]{% endif -%}
+</td></tr>
+{% endfor %}
+{% if hasTrailing %}
+<tr><td class="linenr">[...]</td><td></td></tr>
+{% endif %}
+</table>
