@@ -924,4 +924,45 @@ class JudgehostWorkflowTest extends BaseTestCase
             'compiler' => base64_encode('gcc 14.1.0'),
         ], 403);
     }
+
+    public function testGetFilesBindsJudgehostToAssignedTask(): void
+    {
+        $tasks = $this->claimWorkForOneSubmission();
+        $task = $tasks[0];
+        $judgeTaskId = (int)$task['judgetaskid'];
+        $contestId = $task['contestid'];
+        $submitId = $task['submitid'];
+        $testcaseId = $task['testcase_id'];
+
+        $sourceUrl = sprintf('/judgehosts/get_files/source/%s/%s', $contestId, $submitId);
+        $testcaseUrl = sprintf('/judgehosts/get_files/testcase/%s', $testcaseId);
+
+        // Missing hostname/judgetaskid is rejected.
+        $this->request('GET', $sourceUrl, [], 400);
+        $this->request('GET', $testcaseUrl, [], 400);
+
+        // Matching enabled owner and active task succeeds.
+        $params = ['hostname' => self::HOSTNAME, 'judgetaskid' => $judgeTaskId];
+        $this->request('GET', $sourceUrl, $params, 200);
+        $this->request('GET', $testcaseUrl, $params, 200);
+
+        // Mismatched submission or testcase is rejected.
+        $this->request('GET', sprintf('/judgehosts/get_files/source/%s/wrong', $contestId), $params, 403);
+        $this->request('GET', '/judgehosts/get_files/testcase/999999', $params, 403);
+
+        // Another host is rejected.
+        $otherHost = 'other-file-judgehost';
+        $this->registerJudgehost($otherHost);
+        $otherParams = ['hostname' => $otherHost, 'judgetaskid' => $judgeTaskId];
+        $this->request('GET', $sourceUrl, $otherParams, 403);
+        $this->request('GET', $testcaseUrl, $otherParams, 403);
+
+        // Disabled owning host is rejected.
+        $em = $this->freshEm();
+        $judgehost = $em->getRepository(Judgehost::class)->findOneBy(['hostname' => self::HOSTNAME]);
+        $judgehost->setEnabled(false);
+        $em->flush();
+        $this->request('GET', $sourceUrl, $params, 403);
+        $this->request('GET', $testcaseUrl, $params, 403);
+    }
 }

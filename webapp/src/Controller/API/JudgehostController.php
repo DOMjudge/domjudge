@@ -1427,11 +1427,28 @@ class JudgehostController extends AbstractFOSRestController
         content: new OA\JsonContent(ref: new Model(type: JudgehostFile::class))
     )]
     public function getSourceFilesAction(
+        Request $request,
         #[OA\PathParameter(description: 'The contest external ID')]
         string $contestId,
         #[OA\PathParameter(description: 'The submission external ID')]
         string $id
     ): array {
+        $judgeTask = $this->requireJudgeTaskForFileFetch($request);
+        if ($judgeTask !== null) {
+            $submission = $judgeTask->getSubmission();
+            if ($submission === null
+                || $submission->getContest()->getExternalid() !== $contestId
+                || $submission->getExternalid() !== $id) {
+                throw new AccessDeniedHttpException(
+                    sprintf(
+                        'Judge task %d does not match submission \'%s\' in contest \'%s\'.',
+                        $judgeTask->getJudgetaskid(),
+                        $id,
+                        $contestId
+                    )
+                );
+            }
+        }
         return $this->getSourceFiles($contestId, $id);
     }
 
@@ -1449,13 +1466,23 @@ class JudgehostController extends AbstractFOSRestController
     )]
     #[OA\Parameter(ref: '#/components/parameters/id')]
     public function getFilesAction(
+        Request $request,
         #[OA\PathParameter(description: 'The type to get files for')]
         string $type,
         string $id
     ): array {
+        if ($type === 'testcase') {
+            $judgeTask = $this->requireJudgeTaskForFileFetch($request);
+            if ($judgeTask !== null && (string)$judgeTask->getTestcaseId() !== $id) {
+                throw new AccessDeniedHttpException(
+                    sprintf('Judge task %d does not match testcase \'%s\'.', $judgeTask->getJudgetaskid(), $id)
+                );
+            }
+            return $this->getTestcaseFiles($id);
+        }
+
         return match ($type) {
             'source' => throw new BadRequestHttpException('Source files require contest ID. Use /get_files/source/{contestId}/{id}'),
-            'testcase' => $this->getTestcaseFiles($id),
             'compare', 'compile', 'debug', 'run' => $this->getExecutableFiles($id),
             default => throw new BadRequestHttpException('Unknown type requested.'),
         };
@@ -2256,6 +2283,29 @@ class JudgehostController extends AbstractFOSRestController
         }
 
         return [$judgehost, $judgeTask];
+    }
+
+    /**
+     * For non-jury judgehost callers, require a task owned by an enabled judgehost.
+     *
+     * Does not require valid=1 because a concurrent compile error or lazy-eval verdict
+     * can invalidate a task right before a daemon fetches its source or testcase; returning
+     * 403 there causes judgedaemon to crash or disable the testcase globally.
+     */
+    private function requireJudgeTaskForFileFetch(Request $request): ?JudgeTask
+    {
+        if ($this->isGranted('ROLE_JURY')) {
+            return null;
+        }
+
+        $hostname = $request->query->get('hostname');
+        $judgeTaskId = $request->query->get('judgetaskid');
+        if (!is_string($hostname) || $hostname === '' || !is_string($judgeTaskId) || !ctype_digit($judgeTaskId)) {
+            throw new BadRequestHttpException('Arguments \'hostname\' and \'judgetaskid\' are mandatory.');
+        }
+
+        [, $judgeTask] = $this->getEnabledJudgehostForTask($hostname, (int)$judgeTaskId);
+        return $judgeTask;
     }
 
     private function disableJudgehostForContradiction(Judging $judging, string $hostname, string $outputCompile): void
