@@ -51,6 +51,7 @@ use Symfony\Component\ExpressionLanguage\Expression;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Attribute\MapQueryParameter;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -291,12 +292,7 @@ class JudgehostController extends AbstractFOSRestController
         #[OA\PathParameter(description: 'The ID of the judgetask to update', schema: new OA\Schema(type: 'integer'))]
         int $judgetaskid
     ): void {
-        $judgehost = $this->em->getRepository(Judgehost::class)->findOneBy(['hostname' => $hostname]);
-        if (!$judgehost) {
-            throw new BadRequestHttpException(
-                'Register yourself first. You (' . $hostname . ') are not known to us yet.'
-            );
-        }
+        [$judgehost] = $this->getEnabledJudgehostForTask($hostname, $judgetaskid);
 
         $judgingRun = $this->em->getRepository(JudgingRun::class)->findOneBy(['judgetaskid' => $judgetaskid]);
         if (!$judgingRun) {
@@ -499,11 +495,7 @@ class JudgehostController extends AbstractFOSRestController
         #[OA\PathParameter(description: 'The ID of the judgetask to add', schema: new OA\Schema(type: 'integer'))]
         int $judgeTaskId
     ): void {
-        $judgeTask = $this->em->getRepository(JudgeTask::class)->find($judgeTaskId);
-        if ($judgeTask === null) {
-            throw new BadRequestHttpException(
-                'Inconsistent data, no judgetask known with judgetaskid = ' . $judgeTaskId . '.');
-        }
+        [$judgehost, $judgeTask] = $this->getEnabledJudgehostForTask($hostname, $judgeTaskId, requireValid: true);
 
         if ($judgeTask->getRunScriptId() === null) {
             $full_debug = false;
@@ -522,11 +514,6 @@ class JudgehostController extends AbstractFOSRestController
                 throw new BadRequestHttpException(
                     sprintf("Argument '%s' is mandatory", $argument));
             }
-        }
-
-        $judgehost = $this->em->getRepository(Judgehost::class)->findOneBy(['hostname' => $hostname]);
-        if (!$judgehost) {
-            throw new BadRequestHttpException("Who are you and why are you sending us any data?");
         }
 
         if ($full_debug) {
@@ -682,10 +669,7 @@ class JudgehostController extends AbstractFOSRestController
         $pass         = $request->request->get('pass');
         $passes       = $request->request->get('passes');
 
-        $judgehost = $this->em->getRepository(Judgehost::class)->findOneBy(['hostname' => $hostname]);
-        if (!$judgehost) {
-            throw new BadRequestHttpException("Who are you and why are you sending us any data?");
-        }
+        $this->getEnabledJudgehostForTask($hostname, $judgeTaskId);
 
         $hasFinalResult = $this->addSingleJudgingRun($judgeTaskId, $hostname, $runResult, $runTime, $startTime, $endTime,
             $outputSystem, $outputError, $outputDiff, $outputRun, $teamMessage, $metadata, $testcasedir, $compareMeta, $score, $pass, $passes);
@@ -1560,11 +1544,11 @@ class JudgehostController extends AbstractFOSRestController
     )]
     public function checkVersions(Request $request, string $judgetaskid): array|JsonResponse
     {
-        $judgeTask = $this->em->getRepository(JudgeTask::class)
-            ->findOneBy(['judgetaskid' => $judgetaskid]);
-        if (!$judgeTask) {
+        $hostname = (string)$request->request->get('hostname');
+        if (!ctype_digit($judgetaskid)) {
             throw new BadRequestHttpException('Unknown judge task with id ' . $judgetaskid);
         }
+        [$judgehost, $judgeTask] = $this->getEnabledJudgehostForTask($hostname, (int)$judgetaskid, requireValid: true);
 
         $submission = $judgeTask->getSubmission();
         if (!$submission) {
@@ -1572,13 +1556,6 @@ class JudgehostController extends AbstractFOSRestController
         }
 
         $language = $submission->getLanguage();
-
-        $hostname = $request->request->get('hostname');
-        $judgehost = $this->em->getRepository(Judgehost::class)->findOneBy(['hostname' => $hostname]);
-        if (!$judgehost) {
-            throw new BadRequestHttpException(
-                'Register yourself first. You (' . $hostname . ') are not known to us yet.');
-        }
 
         $reportedVersions = [];
         if ($request->request->has('compiler')) {
@@ -2243,6 +2220,42 @@ class JudgehostController extends AbstractFOSRestController
             return $this->serializeJudgeTasks($judgetasks, $judgehost);
         }
         return null;
+    }
+
+    /**
+     * Load the judgehost and task, verifying the judgehost is enabled and owns the task.
+     *
+     * @return array{Judgehost, JudgeTask}
+     */
+    private function getEnabledJudgehostForTask(
+        string $hostname,
+        int $judgeTaskId,
+        bool $requireValid = false
+    ): array {
+        $judgehost = $this->em->getRepository(Judgehost::class)->findOneBy(['hostname' => $hostname]);
+        if (!$judgehost) {
+            throw new BadRequestHttpException(
+                'Register yourself first. You (' . $hostname . ') are not known to us yet.'
+            );
+        }
+        if (!$judgehost->getEnabled()) {
+            throw new AccessDeniedHttpException(sprintf('Judgehost \'%s\' is disabled.', $hostname));
+        }
+
+        $judgeTask = $this->em->getRepository(JudgeTask::class)->find($judgeTaskId);
+        if (!$judgeTask) {
+            throw new BadRequestHttpException('Unknown judge task with id ' . $judgeTaskId);
+        }
+        if ($judgeTask->getJudgehost()?->getJudgehostid() !== $judgehost->getJudgehostid()) {
+            throw new AccessDeniedHttpException(
+                sprintf('Judge task %d is not assigned to judgehost \'%s\'.', $judgeTaskId, $hostname)
+            );
+        }
+        if ($requireValid && !$judgeTask->getValid()) {
+            throw new AccessDeniedHttpException(sprintf('Judge task %d is no longer valid.', $judgeTaskId));
+        }
+
+        return [$judgehost, $judgeTask];
     }
 
     private function disableJudgehostForContradiction(Judging $judging, string $hostname, string $outputCompile): void
