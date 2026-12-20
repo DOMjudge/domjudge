@@ -49,7 +49,12 @@
 
             $('[data-flash-messages]').html($flash);
 
-            MathJax.typeset([document.getElementsByClassName('clarification-text')]);
+            if (window.MathJax?.typesetPromise) {
+                const elements = document.getElementsByClassName('clarification-text');
+                if (elements.length > 0) {
+                    MathJax.typesetPromise(Array.from(elements));
+                }
+            }
         }
 
         window.initModalClarificationPreviewAdd = function() {

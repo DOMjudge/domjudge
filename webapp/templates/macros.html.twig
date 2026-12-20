@@ -2,7 +2,34 @@
     <script>
         window.MathJax = {
             tex: {
-                inlineMath: [['$', '$']]
+                inlineMath: [['$', '$']],
+                packages: {'[-]': ['html', 'require']},
+                autoload: {
+                    html: []
+                }
+            },
+            options: {
+                safeOptions: {
+                    allow: {
+                        URLs: 'none',
+                        classes: 'none',
+                        cssIDs: 'none',
+                        styles: 'none'
+                    },
+                    dataPattern: /^data-mjx-/
+                }
+            },
+            startup: {
+                typeset: false,
+                ready() {
+                    MathJax.startup.defaultReady();
+                    MathJax.startup.promise.then(() => {
+                        const elements = document.querySelectorAll('.clarification-text, .card-text');
+                        if (elements.length > 0) {
+                            return MathJax.typesetPromise(Array.from(elements));
+                        }
+                    });
+                }
             },
             chtml: {
                 fontURL: '{{ app.request.basePath }}/mathjaxfonts',
@@ -17,7 +44,7 @@
                 source: {
                     '@mathjax': '[mathjax]'
                 },
-                load: ['input/tex', 'output/chtml']
+                load: ['input/tex', 'output/chtml', 'ui/safe']
             }
         };
     </script>
