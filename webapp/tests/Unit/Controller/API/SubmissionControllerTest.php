@@ -4,6 +4,7 @@ namespace App\Tests\Unit\Controller\API;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use App\DataFixtures\Test\AddMoreDemoUsersFixture;
+use App\DataFixtures\Test\AnotherVisibleTeamSubmissionFixture;
 use App\DataFixtures\Test\DemoTeamOnlyNonScoringCategoryFixture;
 use App\DataFixtures\Test\DemoTeamTwoScoringCategoriesFixture;
 use App\DataFixtures\Test\EnableKotlinFixture;
@@ -598,5 +599,23 @@ class SubmissionControllerTest extends BaseTestCase
         static::assertSame(['exteam'], array_values(array_filter(
             $this->listSubmissionTeamsAsDemo(), fn(string $team) => $team === 'exteam'
         )));
+    }
+
+    public function testWithoutRankingRestrictsSubmissions(): void
+    {
+        $this->loadFixture(AnotherVisibleTeamSubmissionFixture::class);
+        $contestId = $this->getDemoContestId();
+        $this->withChangedConfiguration('enable_ranking', false, function () use ($contestId): void {
+            static::assertSame([], $this->verifyApiJsonResponse('GET', "/contests/$contestId/submissions", 200));
+
+            $demoTeams = array_unique($this->listSubmissionTeamsAsDemo());
+            static::assertSame(['exteam'], array_values($demoTeams));
+
+            $adminTeams = array_column(
+                $this->verifyApiJsonResponse('GET', "/contests/$contestId/submissions", 200, 'admin'),
+                'team_id'
+            );
+            static::assertContains('othervisibleteam', $adminTeams);
+        });
     }
 }

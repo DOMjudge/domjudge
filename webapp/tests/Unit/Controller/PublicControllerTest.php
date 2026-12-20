@@ -536,4 +536,31 @@ class PublicControllerTest extends BaseTestCase
         // Newest first.
         self::assertSame(['correct', 'rejected', 'compiler-error'], $verdicts);
     }
+
+    public function testRankingDisabledBlocksPublicScoreboard(): void
+    {
+        $this->withChangedConfiguration('enable_ranking', false, function (): void {
+            foreach ([
+                '/public',
+                '/public/scoreboard?static=1',
+                '/public/scoreboard.zip',
+                '/public/team/exteam',
+                '/public/submissions/team/exteam/problem/hello',
+                '/public/submissions-data.json',
+                '/public/submissions-data/team/exteam/problem/hello.json',
+            ] as $url) {
+                $this->verifyPageResponse('GET', $url, 400);
+            }
+
+            // Problemset remains reachable without the scoreboard link or problem stats.
+            $this->verifyPageResponse('GET', '/public/problems', 200);
+            self::assertSelectorNotExists('nav a.nav-link:contains("Scoreboard")');
+            self::assertSelectorNotExists('.problem-stats-axis');
+
+            $this->roles = ['jury'];
+            $this->logIn();
+            $this->verifyPageResponse('GET', '/public', 200);
+            $this->verifyPageResponse('GET', '/jury/contests/demo/public-scoreboard.zip', 200);
+        });
+    }
 }

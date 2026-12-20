@@ -74,6 +74,10 @@ class ScoreboardController extends BaseController
     #[Route(path: '/scoreboard/submissions/team/{teamId}/problem/{problemId}', name: 'team_submissions')]
     public function submissionsAction(string $teamId, string $problemId): Response
     {
+        if (!$this->config->get('enable_ranking')) {
+            throw new BadRequestHttpException('Scoreboard is not available.');
+        }
+
         $user    = $this->authService->getUser();
         $contest = $this->dj->getCurrentContest($user->getTeam()->getTeamid());
 
@@ -87,6 +91,10 @@ class ScoreboardController extends BaseController
     #[Route(path: '/scoreboard/submissions-data/team/{teamId}/problem/{problemId}.json', name: 'team_submissions_data_cell')]
     public function submissionsDataAction(string $teamId, string $problemId): JsonResponse
     {
+        if (!$this->config->get('enable_ranking')) {
+            throw new BadRequestHttpException('Scoreboard is not available.');
+        }
+
         $user    = $this->authService->getUser();
         $contest = $this->dj->getCurrentContest($user->getTeam()->getTeamid());
 

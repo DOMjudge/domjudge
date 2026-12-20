@@ -1241,7 +1241,9 @@ class DOMJudgeService implements ResetInterface
             'team' => $team,
         ];
 
-        if ($contest && $this->config->get('show_public_stats')) {
+        if ($contest
+            && $this->config->get('show_public_stats')
+            && ($forJury || $this->config->get('enable_ranking'))) {
             $data['stats'] = $statistics->getGroupedProblemsStats(
                 $contest,
                 array_map(fn(ContestProblem $problem) => $problem->getProblem(), $problems),

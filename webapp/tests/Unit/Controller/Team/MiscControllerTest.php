@@ -234,4 +234,12 @@ class MiscControllerTest extends BaseTestCase
         $this->verifyPageResponse('GET', '/team', 200);
         self::assertSelectorTextNotContains('body', 'This message is only meant for the other team');
     }
+
+    public function testScoreboardSubmissionsBlockedWhenRankingDisabled(): void
+    {
+        $this->withChangedConfiguration('enable_ranking', false, function (): void {
+            $this->verifyPageResponse('GET', '/team/scoreboard/submissions/team/exteam/problem/hello', 400);
+            $this->verifyPageResponse('GET', '/team/scoreboard/submissions-data/team/exteam/problem/hello.json', 400);
+        });
+    }
 }
