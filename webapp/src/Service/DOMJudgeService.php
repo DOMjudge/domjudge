@@ -566,8 +566,11 @@ class DOMJudgeService implements ResetInterface
                 )
             );
         }
-        $callable();
-        $this->tokenStorage->setToken($currentToken);
+        try {
+            $callable();
+        } finally {
+            $this->tokenStorage->setToken($currentToken);
+        }
     }
 
     /**

@@ -18,8 +18,10 @@ use App\Service\DOMJudgeService;
 use App\Service\SubmissionService;
 use App\Tests\Unit\BaseTestCase;
 use Doctrine\ORM\EntityManagerInterface;
+use RuntimeException;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
+use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
 
 class DOMJudgeServiceTest extends BaseTestCase
 {
@@ -235,5 +237,24 @@ class DOMJudgeServiceTest extends BaseTestCase
             $runs = $em->getRepository(JudgingRun::class)->findBy(['judgetaskid' => $task->getJudgetaskid()]);
             self::assertCount(1, $runs, 'each judge task needs exactly one judging run');
         }
+    }
+
+    public function testWithAllRolesRestoresTokenOnException(): void
+    {
+        $tokenStorage = static::getContainer()->get('security.token_storage');
+        $originalToken = new UsernamePasswordToken($this->setupUser(), 'main', ['ROLE_TEAM']);
+        $tokenStorage->setToken($originalToken);
+
+        try {
+            $this->dj->withAllRoles(function () use ($tokenStorage): void {
+                self::assertSame(['ROLE_ADMIN'], $tokenStorage->getToken()->getRoleNames());
+                throw new RuntimeException('boom');
+            });
+            self::fail('Expected RuntimeException to be thrown.');
+        } catch (RuntimeException $e) {
+            self::assertSame('boom', $e->getMessage());
+        }
+
+        self::assertSame($originalToken, $tokenStorage->getToken());
     }
 }
