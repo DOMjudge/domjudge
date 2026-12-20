@@ -2236,9 +2236,11 @@ class JudgeDaemon
                         logmsg(LOG_WARNING, "Could not chown '$passdir/write_tmp' to us");
                         return Verdict::INTERNAL_ERROR;
                     }
-                    // go=: revoke all group and other permissions.
-                    if (!$this->chmodRecursive($writeTmpPath, 0, 0077)) {
-                        logmsg(LOG_WARNING, "Could not chmod '$writeTmpPath' to go=");
+                    // Restore owner rwx so subdirectories the submission left
+                    // non-writable/unsearchable can be traversed and deleted,
+                    // while revoking all group and other permissions (go=).
+                    if (!$this->chmodRecursive($writeTmpPath, 0700, 0077)) {
+                        logmsg(LOG_WARNING, "Could not chmod '$writeTmpPath' to u+rwx,go=");
                         return Verdict::INTERNAL_ERROR;
                     }
                 }

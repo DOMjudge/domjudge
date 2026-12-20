@@ -143,4 +143,22 @@ class ChmodRecursiveTest extends TestCase
         // Restore access so tearDown can clean up.
         chmod($unreadable, 0755);
     }
+
+    public function testOpensUnreadableSubdirectoryPreOrder(): void
+    {
+        if (posix_getuid() === 0) {
+            $this->markTestSkipped('root bypasses directory read/traverse permissions');
+        }
+
+        $locked = $this->tempDir . '/locked';
+        mkdir($locked, 0755, true);
+        file_put_contents($locked . '/f', 'x');
+        chmod($locked . '/f', 0666);
+        chmod($locked, 0000);
+
+        $this->assertTrue($this->chmodRecursive($this->tempDir, 0700, 0077));
+
+        $this->assertSame(0700, $this->perms($locked));
+        $this->assertSame(0700, $this->perms($locked . '/f'));
+    }
 }

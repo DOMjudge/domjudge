@@ -163,7 +163,7 @@ $GAINROOT "$RUNGUARD" ${DEBUG:+-v} $CPUSET_OPT -u "$RUNUSER" -g "$RUNGROUP" \
 # We also remove group RUNGROUP so that this can safely be shared
 # across multiple judgedaemons, and remove write permissions.
 $GAINROOT chown -R "$(id -un):" "$WORKDIR/compile"
-chmod -R go-w "$WORKDIR/compile"
+chmod -R u+rwX,go-w "$WORKDIR/compile"
 
 cd "$WORKDIR"
 
