@@ -49,6 +49,18 @@ class AwardsControllerTest extends BaseTestCase
         }
     }
 
+    public function testDisabledWhenRankingDisabled(): void
+    {
+        $url = $this->helperGetEndpointURL($this->apiEndpoint);
+        $this->withChangedConfiguration('enable_ranking', false, function () use ($url): void {
+            $this->verifyApiJsonResponse('GET', $url, 400);
+            $this->verifyApiJsonResponse('GET', $url, 400, 'demo');
+            $this->verifyApiJsonResponse('GET', "$url/winner", 400, 'demo');
+            $this->verifyApiJsonResponse('GET', $url, 200, 'admin');
+            $this->verifyApiJsonResponse('GET', "$url/winner", 200, 'admin');
+        });
+    }
+
     public function testListWithIds(): void
     {
         static::markTestSkipped(static::$skipMessageIDs);

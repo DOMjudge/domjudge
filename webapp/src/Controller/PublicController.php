@@ -76,6 +76,9 @@ class PublicController extends BaseController
             }
         }
 
+        if (!$this->config->get('enable_ranking') && !$this->isGranted('ROLE_JURY')) {
+            throw new BadRequestHttpException('Scoreboard is not available.');
+        }
 
         if ($static) {
             $refreshParams = [
@@ -113,6 +116,10 @@ class PublicController extends BaseController
         #[MapQueryParameter(name: 'contest')]
         ?string $contestId = null
     ): Response {
+        if (!$this->config->get('enable_ranking') && !$this->isGranted('ROLE_JURY')) {
+            throw new BadRequestHttpException('Scoreboard is not available.');
+        }
+
         $contest = $this->getContestFromRequest($contestId) ?? $this->dj->getCurrentContest(onlyPublic: true);
         return $this->dj->getScoreboardZip($request, $requestStack, $contest, $this->scoreboardService);
     }
@@ -180,6 +187,10 @@ class PublicController extends BaseController
     #[Route(path: '/team/{teamId}', name: 'public_team')]
     public function teamAction(Request $request, string $teamId): Response
     {
+        if (!$this->config->get('enable_ranking') && !$this->isGranted('ROLE_JURY')) {
+            throw new BadRequestHttpException('Scoreboard is not available.');
+        }
+
         /** @var Team|null $team */
         $team = $this->em->createQueryBuilder()
                          ->from(Team::class, 't')
@@ -290,6 +301,10 @@ class PublicController extends BaseController
     #[Route(path: '/submissions/team/{teamId}/problem/{problemId}', name: 'public_submissions')]
     public function submissionsAction(Request $request, string $teamId, string $problemId): Response
     {
+        if (!$this->config->get('enable_ranking') && !$this->isGranted('ROLE_JURY')) {
+            throw new BadRequestHttpException('Scoreboard is not available.');
+        }
+
         $contest = $this->dj->getCurrentContest(onlyPublic: true);
 
         if (!$contest) {
@@ -303,6 +318,12 @@ class PublicController extends BaseController
     #[Route(path: '/submissions-data/team/{teamId}/problem/{problemId}.json', name: 'public_submissions_data_cell')]
     public function submissionsDataAction(Request $request, ?string $teamId, ?string $problemId): JsonResponse
     {
+        if (!$request->attributes->has('_domjudge_static_scoreboard_contest')
+            && !$this->config->get('enable_ranking')
+            && !$this->isGranted('ROLE_JURY')) {
+            throw new BadRequestHttpException('Scoreboard is not available.');
+        }
+
         /** @var Contest|null $contest */
         $contest = $request->attributes->get('_domjudge_static_scoreboard_contest')
             ?? $this->dj->getCurrentContest(onlyPublic: true);

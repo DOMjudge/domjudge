@@ -16,6 +16,7 @@ use Nelmio\ApiDocBundle\Attribute\Model;
 use OpenApi\Attributes as OA;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
+use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 
 #[Rest\Route(path: '/contests/{cid}/awards')]
@@ -89,13 +90,17 @@ class AwardsController extends AbstractApiController
      */
     protected function getContestAndJury(Request $request): array
     {
-        $public = !$this->authService->checkRole('api_reader');
-        if ($this->authService->checkRole('api_reader') && $request->query->has('public')) {
+        $isJury = $this->authService->checkRole('api_reader');
+        if (!$this->config->get('enable_ranking') && !$isJury) {
+            throw new BadRequestHttpException('Awards are not available.');
+        }
+
+        $public = !$isJury;
+        if ($isJury && $request->query->has('public')) {
             $public = $request->query->getBoolean('public');
         }
         /** @var Contest $contest */
         $contest = $this->em->getRepository(Contest::class)->find($this->getContestId($request));
-        $isJury = $this->authService->checkRole('api_reader');
         $accessAllowed = ($isJury && $contest->getEnabled()) || (!$isJury && $contest->isActive());
         if (!$accessAllowed) {
             throw new AccessDeniedHttpException();
