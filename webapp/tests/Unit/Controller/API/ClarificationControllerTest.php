@@ -86,6 +86,37 @@ class ClarificationControllerTest extends BaseTestCase
         static::assertCount(0, $clarificationFromApi);
     }
 
+    public function testJudgehostOnlyGeneral(): void
+    {
+        $contestId = $this->getDemoContestId();
+        $apiEndpoint = $this->apiEndpoint;
+        $file = sprintf('%s/restapi.secret', static::getContainer()->getParameter('domjudge.etcdir'));
+        $password = null;
+        foreach (file($file) ?: [] as $line) {
+            $line = trim($line);
+            if ($line === '' || $line[0] === '#') {
+                continue;
+            }
+            $items = preg_split('/\s+/', $line);
+            if (count($items) === 4) {
+                $password = $items[3];
+                break;
+            }
+        }
+        static::assertNotNull($password, "Could not read judgehost password from $file");
+
+        $clarificationFromApi = $this->verifyApiJsonResponse(
+            'GET',
+            "/contests/$contestId/$apiEndpoint",
+            200,
+            'judgehost',
+            password: $password
+        );
+
+        static::assertCount(1, $clarificationFromApi);
+        static::assertEquals("Lunch is served", $clarificationFromApi[0]['text']);
+    }
+
     public function testTeamOnlyGeneralAndRelatedToTeam(): void
     {
         $contestId = $this->getDemoContestId();

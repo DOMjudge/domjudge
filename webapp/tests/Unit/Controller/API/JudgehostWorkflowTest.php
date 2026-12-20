@@ -12,9 +12,11 @@ use App\Entity\JudgingRunPass;
 use App\Entity\Problem;
 use App\Entity\QueueTask;
 use App\Entity\Rejudging;
+use App\Entity\Role;
 use App\Entity\Submission;
 use App\Entity\SubmissionSource;
 use App\Entity\Team;
+use App\Entity\User;
 use App\Entity\Version;
 use App\Service\RejudgingService;
 use App\Service\SubmissionService;
@@ -23,6 +25,7 @@ use App\Tests\Unit\BaseTestCase;
 use Doctrine\ORM\EntityManagerInterface;
 use Exception;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
+use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 
 /**
  * Drives the judgehosts API the way a judgedaemon does: register, fetch work, report compile
@@ -836,5 +839,35 @@ class JudgehostWorkflowTest extends BaseTestCase
 
         self::assertCount(1, $active, 'exactly one version stays active per judgehost and language');
         self::assertSame('gcc 14.1.0', $active[0]->getCompilerVersion());
+    }
+
+    public function testCheckVersionsDeniesJury(): void
+    {
+        $tasks = $this->claimWorkForOneSubmission();
+        $judgeTaskId = (int)$tasks[0]['judgetaskid'];
+
+        $em = $this->freshEm();
+        $juryRole = $em->getRepository(Role::class)->findOneBy(['dj_role' => 'jury']);
+        self::assertNotNull($juryRole);
+        $juryUser = new User();
+        $password = 'jury-pass';
+        $juryUser
+            ->setExternalid('test-jury-check-versions')
+            ->setUsername('test-jury-check-versions')
+            ->setName('Test Jury')
+            ->setPassword(self::getContainer()->get(UserPasswordHasherInterface::class)->hashPassword($juryUser, $password))
+            ->addUserRole($juryRole);
+        $em->persist($juryUser);
+        $em->flush();
+
+        $this->client->request('PUT', sprintf('/api/judgehosts/check_versions/%d', $judgeTaskId), [
+            'hostname' => self::HOSTNAME,
+            'compiler' => base64_encode('gcc 14.1.0'),
+        ], [], [
+            'PHP_AUTH_USER' => 'test-jury-check-versions',
+            'PHP_AUTH_PW' => $password,
+        ]);
+
+        self::assertSame(403, $this->client->getResponse()->getStatusCode());
     }
 }

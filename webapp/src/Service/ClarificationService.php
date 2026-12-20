@@ -140,8 +140,7 @@ readonly class ClarificationService
         $isClarificationStaff = $this->authService->checkRole('api_reader') ||
             $this->authService->checkRole('clarification_rw');
 
-        if (!$isClarificationStaff &&
-            !$this->authService->checkRole('judgehost')) {
+        if (!$isClarificationStaff) {
             if ($this->authService->checkRole('team')) {
                 $queryBuilder
                     ->andWhere('clar.sender = :team OR clar.recipient = :team OR (clar.sender IS NULL AND clar.recipient IS NULL)')

@@ -1523,7 +1523,7 @@ class JudgehostController extends AbstractFOSRestController
     /**
      * @return array{}
      */
-    #[IsGranted(new Expression("is_granted('ROLE_JURY') or is_granted('ROLE_JUDGEHOST')"))]
+    #[IsGranted('ROLE_JUDGEHOST')]
     #[Rest\Put(path: '/check_versions/{judgetaskid}')]
     #[OA\Response(
         response: 200,
