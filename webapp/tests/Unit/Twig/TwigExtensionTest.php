@@ -783,6 +783,34 @@ class TwigExtensionTest extends TestCase
     }
 
     /**
+     * Source code and filenames are embedded inside script tags, so <, > and & must be hex-encoded
+     * to prevent sequences like <!--<script> from breaking HTML script parsing.
+     */
+    public function testCodeEditorAndShowDiffHexEncodeJsonForScript(): void
+    {
+        $expectedContext = ['json_encode_options' => JSON_HEX_TAG | JSON_HEX_AMP];
+        $this->serializer
+            ->expects(self::exactly(4))
+            ->method('serialize')
+            ->with(self::anything(), 'json', $expectedContext)
+            ->willReturnCallback(
+                fn(mixed $data, string $format, array $context): string => json_encode($data, $context['json_encode_options'])
+            );
+
+        $payload    = '<!--<script>&</script>';
+        $editorHtml = $this->twigExtension->codeEditor($payload, '0', null, false, '', $payload);
+        $diffHtml   = $this->twigExtension->showDiff('editor1', 'diff-1', $payload, 'main.c', [
+            ['rank' => 0, 'filename' => $payload, 'source' => $payload],
+        ]);
+
+        foreach ([$editorHtml, $diffHtml] as $html) {
+            self::assertStringNotContainsString('<!--<script>', $html);
+            self::assertStringNotContainsString('</script>&', $html);
+            self::assertStringContainsString('\u003C!--\u003Cscript\u003E\u0026\u003C\/script\u003E', $html);
+        }
+    }
+
+    /**
      * runDiff renders the output a contestant's program produced next to the reference output.
      */
     public function testRunDiffEscapesBothSides(): void
