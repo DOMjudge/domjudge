@@ -3,6 +3,7 @@
 namespace App\Controller;
 
 use App\Service\AuthorizedUserService;
+use App\Service\ClarificationService;
 use App\Service\DOMJudgeService;
 use App\Service\EventLogService;
 use Doctrine\ORM\EntityManagerInterface;
@@ -63,6 +64,7 @@ class RootController extends BaseController
     #[Route(path: '/markdown-preview', name: 'markdown_preview', methods: ['POST'])]
     public function markdownPreview(
         Request $request,
+        ClarificationService $clarificationService,
         #[Autowire(service: 'twig.runtime.markdown')]
         MarkdownRuntime $markdownRuntime,
         HtmlSanitizerInterface $appClarificationSanitizer,
@@ -70,6 +72,12 @@ class RootController extends BaseController
         $message = $request->request->get('message');
         if ($message === null) {
             throw new BadRequestHttpException('A message is required');
+        }
+        $maxLength = $clarificationService->getClarificationMaximumBodyLength();
+        if ($maxLength > 0 && ($length = mb_strlen($message)) > $maxLength) {
+            throw new BadRequestHttpException(
+                sprintf('Clarification body is too long: %d characters, maximum is %d.', $length, $maxLength)
+            );
         }
         return new JsonResponse(['html' => $appClarificationSanitizer->sanitize($markdownRuntime->convert($message))]);
     }
