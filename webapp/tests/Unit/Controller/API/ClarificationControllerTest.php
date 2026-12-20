@@ -8,6 +8,7 @@ use App\DataFixtures\Test\ClarificationForProblemOutsideContestFixture;
 use App\DataFixtures\Test\NavigationTeamUsersFixture;
 use App\DataFixtures\Test\RemoveTeamFromDemoUserFixture;
 use App\Entity\Clarification;
+use App\Entity\Contest;
 use App\Entity\Problem;
 use Doctrine\ORM\EntityManagerInterface;
 use Generator;
@@ -448,5 +449,26 @@ class ClarificationControllerTest extends BaseTestCase
 
         $bodies = array_column($clarificationsFromApi, 'text');
         static::assertNotContains(ClarificationForProblemOutsideContestFixture::BODY, $bodies);
+    }
+
+    public function testDelayedContestHidesProblemClarificationsAndBlocksPost(): void
+    {
+        $em = static::getContainer()->get(EntityManagerInterface::class);
+        $contest = $em->getRepository(Contest::class)->findOneBy(['shortname' => 'demo']);
+        $contest->setStarttimeEnabled(false);
+        $em->flush();
+
+        $contestId = $this->getDemoContestId();
+        $url = "/contests/$contestId/{$this->apiEndpoint}";
+
+        $clarifications = $this->verifyApiJsonResponse('GET', $url, 200, 'demo');
+        static::assertCount(1, $clarifications);
+        static::assertSame('Lunch is served', $clarifications[0]['text']);
+
+        $adminClarifications = $this->verifyApiJsonResponse('GET', $url, 200, 'admin');
+        static::assertGreaterThan(1, count($adminClarifications));
+
+        $data = $this->verifyApiJsonResponse('POST', $url, 400, 'demo', ['text' => 'Question before start']);
+        static::assertSame('Sending clarifications via API before the contest is not allowed.', $data['message']);
     }
 }

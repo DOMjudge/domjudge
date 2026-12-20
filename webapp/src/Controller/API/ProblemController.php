@@ -561,7 +561,7 @@ class ProblemController extends AbstractRestController implements QueryObjectTra
             ->groupBy('cp.problem');
 
         // For non-API-reader users, only expose the problems after the contest has started.
-        if (!$this->authService->checkRole('api_reader') && $contest->getStartTimeObject()->getTimestamp() > time()) {
+        if (!$this->authService->checkRole('api_reader') && !$contest->getFreezeData()->started()) {
             $queryBuilder->andWhere('1 = 0');
         }
 

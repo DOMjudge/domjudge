@@ -511,4 +511,16 @@ class ContestControllerTest extends BaseTestCase
         $em->flush();
         $this->verifyApiResponse('PUT', '/contests/demo', 403, 'admin', $valid);
     }
+
+    public function testDelayedContestHidesSamplesZip(): void
+    {
+        $em = static::getContainer()->get(EntityManagerInterface::class);
+        $contest = $em->getRepository(Contest::class)->findOneBy(['shortname' => 'demo']);
+        $contest->setStarttimeEnabled(false);
+        $em->flush();
+
+        $url = '/contests/' . $this->getDemoContestId() . '/samples.zip';
+        $this->verifyApiResponse('GET', $url, 404, 'demo');
+        $this->verifyApiResponse('GET', $url, 200, 'admin');
+    }
 }

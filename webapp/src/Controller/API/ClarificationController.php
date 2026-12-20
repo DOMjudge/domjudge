@@ -230,7 +230,7 @@ class ClarificationController extends AbstractRestController
         }
 
         $time = Utils::now();
-        if ($contest->getStartTime() > $time) {
+        if (!$contest->getFreezeData()->started()) {
             throw new BadRequestHttpException(
                 "Sending clarifications via API before the contest is not allowed."
             );
