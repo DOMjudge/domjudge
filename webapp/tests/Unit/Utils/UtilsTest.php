@@ -616,19 +616,55 @@ class UtilsTest extends TestCase
 
         $diff = Utils::computeLcsDiff($line_a, $line_b);
         self::assertTrue($diff[0]);
-        self::assertStringContainsString('DOMjudge is a <ins>very</ins> <ins>good</ins> system for running', $diff[1]);
+        self::assertFalse($diff[2]);
+        self::assertSame([
+            ['type' => 'same', 'text' => 'DOMjudge'],
+            ['type' => 'same', 'text' => 'is'],
+            ['type' => 'same', 'text' => 'a'],
+            ['type' => 'ins', 'text' => 'very'],
+            ['type' => 'ins', 'text' => 'good'],
+            ['type' => 'same', 'text' => 'system'],
+            ['type' => 'same', 'text' => 'for'],
+            ['type' => 'same', 'text' => 'running'],
+            ['type' => 'same', 'text' => 'programming'],
+            ['type' => 'same', 'text' => 'contests,'],
+        ], $diff[1]);
 
         $diff = Utils::computeLcsDiff($line_b, $line_a);
         self::assertTrue($diff[0]);
-        self::assertStringContainsString('DOMjudge is a <del>very</del> <del>good</del> system for running', $diff[1]);
+        self::assertFalse($diff[2]);
+        self::assertSame([
+            ['type' => 'same', 'text' => 'DOMjudge'],
+            ['type' => 'same', 'text' => 'is'],
+            ['type' => 'same', 'text' => 'a'],
+            ['type' => 'del', 'text' => 'very'],
+            ['type' => 'del', 'text' => 'good'],
+            ['type' => 'same', 'text' => 'system'],
+            ['type' => 'same', 'text' => 'for'],
+            ['type' => 'same', 'text' => 'running'],
+            ['type' => 'same', 'text' => 'programming'],
+            ['type' => 'same', 'text' => 'contests,'],
+        ], $diff[1]);
 
         $diff = Utils::computeLcsDiff($line_a, $line_c);
         self::assertTrue($diff[0]);
-        self::assertStringContainsString('DOMjudge is <del>a</del> <del>system</del> for running <ins>some</ins> programming contests', $diff[1]);
+        self::assertFalse($diff[2]);
+        self::assertSame([
+            ['type' => 'same', 'text' => 'DOMjudge'],
+            ['type' => 'same', 'text' => 'is'],
+            ['type' => 'del', 'text' => 'a'],
+            ['type' => 'del', 'text' => 'system'],
+            ['type' => 'same', 'text' => 'for'],
+            ['type' => 'same', 'text' => 'running'],
+            ['type' => 'ins', 'text' => 'some'],
+            ['type' => 'same', 'text' => 'programming'],
+            ['type' => 'same', 'text' => 'contests,'],
+        ], $diff[1]);
 
         $diff = Utils::computeLcsDiff($line_a, $line_a);
         self::assertFalse($diff[0]);
-        self::assertEquals("$line_a\n", $diff[1]);
+        self::assertSame([['type' => 'same', 'text' => $line_a]], $diff[1]);
+        self::assertFalse($diff[2]);
     }
 
     /**
@@ -641,7 +677,8 @@ class UtilsTest extends TestCase
 
         $diff = Utils::computeLcsDiff($line_a, $line_b);
         self::assertTrue($diff[0]);
-        self::assertStringContainsString('<ins>judging</ins> [cut off rest of line...]', $diff[1]);
+        self::assertContains(['type' => 'ins', 'text' => 'judging'], $diff[1]);
+        self::assertTrue($diff[2]);
     }
 
     /**
