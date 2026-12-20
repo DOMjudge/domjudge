@@ -2226,9 +2226,14 @@ class JudgeDaemon
                 $writeTmpPath = "$realWorkdir/write_tmp";
                 if (is_dir($writeTmpPath)) {
                     if (!$this->runCommandSafe(array_merge($gainroot, [
-                        'chown', '-R', posix_getpwuid(posix_geteuid())['name'] . ":", $writeTmpPath
+                        'chown',
+                        '-R',
+                        posix_getpwuid(posix_geteuid())['name'] . ":",
+                        // Use original $passdir that's not rewritten by realpath()
+                        // so it matches the sudoers file if it contains symlinks.
+                        "$passdir/write_tmp",
                     ]))) {
-                        logmsg(LOG_WARNING, "Could not chown '$writeTmpPath' to us");
+                        logmsg(LOG_WARNING, "Could not chown '$passdir/write_tmp' to us");
                         return Verdict::INTERNAL_ERROR;
                     }
                     // go=: revoke all group and other permissions.
