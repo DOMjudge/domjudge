@@ -303,23 +303,23 @@ table.submissions-table {
     border-spacing: 0 0;
 }
 
-.table-full-clickable-cell tbody td:not(.testcase-results) {
+.table-full-clickable-cell tbody td {
     padding: 0;
 }
 
-.table-full-clickable-cell tbody tr td:not(.testcase-results) a:not(.btn-sm),
-.table-full-clickable-cell tbody tr td:not(.testcase-results) a:hover:not(.btn-sm) {
+.table-full-clickable-cell tbody tr td a:not(.btn-sm),
+.table-full-clickable-cell tbody tr td a:hover:not(.btn-sm) {
     display: table;
 }
 
-.table-full-clickable-cell tbody td:not(.testcase-results) a {
+.table-full-clickable-cell tbody td a {
     width: 100%;
     height: 100%;
     padding: 1px .25rem;
     display: block; /* This is needed to make cells with .showlink fully clickable */
 }
 
-.table-full-clickable-cell tbody td:not(.testcase-results) a.btn-sm {
+.table-full-clickable-cell tbody td a.btn-sm {
     padding: 0.25rem 0.5rem 0.25rem 0.5rem;
 }
 

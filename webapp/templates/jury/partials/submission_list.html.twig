@@ -207,7 +207,9 @@
                 {% endif %}
                 {%- if showTestcases is defined and showTestcases %}
                     <td class="testcase-results{{ tdExtraClass }}">
-                        {{- submission | testcaseResults -}}
+                        <a href="{{ link }}">
+                            {{- submission | testcaseResults -}}
+                        </a>
                     </td>
                 {%- endif %}
                 {% if not showExternalResult or not showExternalTestcases %}
@@ -302,7 +304,9 @@
                         </td>
                     {% endif %}
                     <td class="testcase-results">
-                        {{- submission | testcaseResults(showExternal=true) -}}
+                        <a {% if externalSubmissionUrl is not null %}href="{{ externalSubmissionUrl }}"{% endif %}>
+                            {{- submission | testcaseResults(showExternal=true) -}}
+                        </a>
                     </td>
                 </tr>
                 <tr>
