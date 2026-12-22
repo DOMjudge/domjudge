@@ -1620,6 +1620,9 @@ class DOMJudgeService implements ResetInterface
             case 'contest':
                 $dir = 'images/banners';
                 break;
+            case 'doc':
+                $dir = 'doc';
+                break;
         }
 
         if (isset($dir)) {
