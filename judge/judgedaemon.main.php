@@ -215,6 +215,9 @@ class JudgeDaemon
     // Workdir with a currently set up chroot environment, if any.
     private ?string $lastWorkdir = null;
 
+    /** @var array<string, true> Cached testcase input files already checked against their hash. */
+    private array $verifiedTestcases = [];
+
     /** @var array<string, string[]> */
     private array $langexts = [];
 
@@ -843,6 +846,7 @@ class JudgeDaemon
 
     private function clearTestcaseCache(string $workdirpath): bool
     {
+        $this->verifiedTestcases = [];
         $cachePath = $workdirpath . '/testcase';
         if ((file_exists($cachePath) || is_link($cachePath)) &&
             !$this->runCommandSafe(['rm', '-rf', '--', $cachePath])) {
@@ -2915,7 +2919,15 @@ class JudgeDaemon
             }
         }
         if ($bothFilesExist) {
-            return $tcfile;
+            // Check a cached testcase only the first time this process uses it.
+            if (isset($this->verifiedTestcases[$tcfile['input']])) {
+                return $tcfile;
+            }
+            if ($this->testcaseMatchesHash($tcfile, $testcase_hash)) {
+                $this->verifiedTestcases[$tcfile['input']] = true;
+                return $tcfile;
+            }
+            logmsg(LOG_WARNING, "Cached testcase $testcase_id does not match hash $testcase_hash, fetching it again.");
         }
         $content = $this->request(sprintf('judgehosts/get_files/testcase/%s', $testcase_id), 'GET', '', false);
         if ($content === null) {
@@ -2926,14 +2938,47 @@ class JudgeDaemon
         }
         $files = dj_json_decode($content);
         unset($content);
+        // Only move the files into the cache once they match the hash.
+        $tmpfile = [
+            'input' => $tcfile['input'] . '.tmp',
+            'output' => $tcfile['output'] . '.tmp',
+        ];
         foreach ($files as $file) {
-            $filename = $tcfile[$file['filename']];
+            $filename = $tmpfile[$file['filename']];
             file_put_contents($filename, base64_decode($file['content']));
         }
         unset($files);
 
+        if (!$this->testcaseMatchesHash($tmpfile, $testcase_hash)) {
+            foreach ($tmpfile as $filename) {
+                if (file_exists($filename)) {
+                    unlink($filename);
+                }
+            }
+            $error = 'Downloaded testcase ' . $testcase_id . ' does not match hash ' . $testcase_hash
+                . ', check your problem integrity.';
+            logmsg(LOG_ERR, $error);
+            $this->disable('testcase', 'testcaseid', $testcase_id, $error, $judgetaskid);
+            return null;
+        }
+        foreach (['input', 'output'] as $inout) {
+            if (!rename($tmpfile[$inout], $tcfile[$inout])) {
+                $this->disable('judgehost', 'hostname', $this->myhost, "Could not move testcase file to '$tcfile[$inout]'.", $judgetaskid);
+                return null;
+            }
+        }
+        $this->verifiedTestcases[$tcfile['input']] = true;
+
         logmsg(LOG_INFO, "  💾 Fetched new testcase $testcase_id.");
         return $tcfile;
+    }
+
+    /**
+     * @param array{input: string, output: string} $tcfile
+     */
+    private function testcaseMatchesHash(array $tcfile, string $testcase_hash): bool
+    {
+        return md5_file($tcfile['input']) . '_' . md5_file($tcfile['output']) === $testcase_hash;
     }
 
     private function initsignals(): void
