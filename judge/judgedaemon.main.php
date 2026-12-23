@@ -1699,7 +1699,11 @@ class JudgeDaemon
 
         // Get the source code from the DB and store in local file(s).
         $url = sprintf('judgehosts/get_files/source/%s/%s', $judgeTask['contestid'], $judgeTask['submitid']);
-        $sources = $this->request($url, 'GET');
+        $query = http_build_query([
+            'hostname' => $this->myhost,
+            'judgetaskid' => $judgeTaskId,
+        ]);
+        $sources = $this->request($url, 'GET', $query);
         $sources = dj_json_decode($sources);
         $files = [];
         $hasFiltered = false;
@@ -2917,7 +2921,11 @@ class JudgeDaemon
         if ($bothFilesExist) {
             return $tcfile;
         }
-        $content = $this->request(sprintf('judgehosts/get_files/testcase/%s', $testcase_id), 'GET', '', false);
+        $query = http_build_query([
+            'hostname' => $this->myhost,
+            'judgetaskid' => $judgetaskid,
+        ]);
+        $content = $this->request(sprintf('judgehosts/get_files/testcase/%s', $testcase_id), 'GET', $query, false);
         if ($content === null) {
             $error = 'Download of testcase failed for case ' . $testcase_id . ', check your problem integrity.';
             logmsg(LOG_ERR, $error);

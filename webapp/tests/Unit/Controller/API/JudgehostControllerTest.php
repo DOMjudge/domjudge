@@ -178,6 +178,12 @@ class JudgehostControllerTest extends BaseTestCase
         $judgingRun = $em->getRepository(JudgingRun::class)
             ->findOneBy(['judging' => $submission->getJudgings()->first()]);
         static::assertInstanceOf(JudgingRun::class, $judgingRun);
+        $judgehost = $em->getRepository(Judgehost::class)->findOneBy(['hostname' => ExtraJudgehostFixture::HOSTNAME]);
+        static::assertInstanceOf(Judgehost::class, $judgehost);
+        $judgehost->setEnabled(true);
+        $judgingRun->getJudgeTask()->setJudgehost($judgehost);
+        $em->flush();
+
         $judgeTaskId = $judgingRun->getJudgeTaskId();
         static::assertNotNull($judgeTaskId);
 

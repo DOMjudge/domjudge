@@ -51,6 +51,7 @@ use Symfony\Component\ExpressionLanguage\Expression;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpKernel\Attribute\MapQueryParameter;
+use Symfony\Component\HttpKernel\Exception\AccessDeniedHttpException;
 use Symfony\Component\HttpKernel\Exception\BadRequestHttpException;
 use Symfony\Component\HttpKernel\Exception\HttpException;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -291,12 +292,7 @@ class JudgehostController extends AbstractFOSRestController
         #[OA\PathParameter(description: 'The ID of the judgetask to update', schema: new OA\Schema(type: 'integer'))]
         int $judgetaskid
     ): void {
-        $judgehost = $this->em->getRepository(Judgehost::class)->findOneBy(['hostname' => $hostname]);
-        if (!$judgehost) {
-            throw new BadRequestHttpException(
-                'Register yourself first. You (' . $hostname . ') are not known to us yet.'
-            );
-        }
+        [$judgehost] = $this->getEnabledJudgehostForTask($hostname, $judgetaskid);
 
         $judgingRun = $this->em->getRepository(JudgingRun::class)->findOneBy(['judgetaskid' => $judgetaskid]);
         if (!$judgingRun) {
@@ -499,11 +495,7 @@ class JudgehostController extends AbstractFOSRestController
         #[OA\PathParameter(description: 'The ID of the judgetask to add', schema: new OA\Schema(type: 'integer'))]
         int $judgeTaskId
     ): void {
-        $judgeTask = $this->em->getRepository(JudgeTask::class)->find($judgeTaskId);
-        if ($judgeTask === null) {
-            throw new BadRequestHttpException(
-                'Inconsistent data, no judgetask known with judgetaskid = ' . $judgeTaskId . '.');
-        }
+        [$judgehost, $judgeTask] = $this->getEnabledJudgehostForTask($hostname, $judgeTaskId, requireValid: true);
 
         if ($judgeTask->getRunScriptId() === null) {
             $full_debug = false;
@@ -522,11 +514,6 @@ class JudgehostController extends AbstractFOSRestController
                 throw new BadRequestHttpException(
                     sprintf("Argument '%s' is mandatory", $argument));
             }
-        }
-
-        $judgehost = $this->em->getRepository(Judgehost::class)->findOneBy(['hostname' => $hostname]);
-        if (!$judgehost) {
-            throw new BadRequestHttpException("Who are you and why are you sending us any data?");
         }
 
         if ($full_debug) {
@@ -682,10 +669,7 @@ class JudgehostController extends AbstractFOSRestController
         $pass         = $request->request->get('pass');
         $passes       = $request->request->get('passes');
 
-        $judgehost = $this->em->getRepository(Judgehost::class)->findOneBy(['hostname' => $hostname]);
-        if (!$judgehost) {
-            throw new BadRequestHttpException("Who are you and why are you sending us any data?");
-        }
+        $this->getEnabledJudgehostForTask($hostname, $judgeTaskId);
 
         $hasFinalResult = $this->addSingleJudgingRun($judgeTaskId, $hostname, $runResult, $runTime, $startTime, $endTime,
             $outputSystem, $outputError, $outputDiff, $outputRun, $teamMessage, $metadata, $testcasedir, $compareMeta, $score, $pass, $passes);
@@ -1443,11 +1427,28 @@ class JudgehostController extends AbstractFOSRestController
         content: new OA\JsonContent(ref: new Model(type: JudgehostFile::class))
     )]
     public function getSourceFilesAction(
+        Request $request,
         #[OA\PathParameter(description: 'The contest external ID')]
         string $contestId,
         #[OA\PathParameter(description: 'The submission external ID')]
         string $id
     ): array {
+        $judgeTask = $this->requireJudgeTaskForFileFetch($request);
+        if ($judgeTask !== null) {
+            $submission = $judgeTask->getSubmission();
+            if ($submission === null
+                || $submission->getContest()->getExternalid() !== $contestId
+                || $submission->getExternalid() !== $id) {
+                throw new AccessDeniedHttpException(
+                    sprintf(
+                        'Judge task %d does not match submission \'%s\' in contest \'%s\'.',
+                        $judgeTask->getJudgetaskid(),
+                        $id,
+                        $contestId
+                    )
+                );
+            }
+        }
         return $this->getSourceFiles($contestId, $id);
     }
 
@@ -1465,13 +1466,23 @@ class JudgehostController extends AbstractFOSRestController
     )]
     #[OA\Parameter(ref: '#/components/parameters/id')]
     public function getFilesAction(
+        Request $request,
         #[OA\PathParameter(description: 'The type to get files for')]
         string $type,
         string $id
     ): array {
+        if ($type === 'testcase') {
+            $judgeTask = $this->requireJudgeTaskForFileFetch($request);
+            if ($judgeTask !== null && (string)$judgeTask->getTestcaseId() !== $id) {
+                throw new AccessDeniedHttpException(
+                    sprintf('Judge task %d does not match testcase \'%s\'.', $judgeTask->getJudgetaskid(), $id)
+                );
+            }
+            return $this->getTestcaseFiles($id);
+        }
+
         return match ($type) {
             'source' => throw new BadRequestHttpException('Source files require contest ID. Use /get_files/source/{contestId}/{id}'),
-            'testcase' => $this->getTestcaseFiles($id),
             'compare', 'compile', 'debug', 'run' => $this->getExecutableFiles($id),
             default => throw new BadRequestHttpException('Unknown type requested.'),
         };
@@ -1523,7 +1534,7 @@ class JudgehostController extends AbstractFOSRestController
     /**
      * @return array{}
      */
-    #[IsGranted(new Expression("is_granted('ROLE_JURY') or is_granted('ROLE_JUDGEHOST')"))]
+    #[IsGranted('ROLE_JUDGEHOST')]
     #[Rest\Put(path: '/check_versions/{judgetaskid}')]
     #[OA\Response(
         response: 200,
@@ -1560,11 +1571,11 @@ class JudgehostController extends AbstractFOSRestController
     )]
     public function checkVersions(Request $request, string $judgetaskid): array|JsonResponse
     {
-        $judgeTask = $this->em->getRepository(JudgeTask::class)
-            ->findOneBy(['judgetaskid' => $judgetaskid]);
-        if (!$judgeTask) {
+        $hostname = (string)$request->request->get('hostname');
+        if (!ctype_digit($judgetaskid)) {
             throw new BadRequestHttpException('Unknown judge task with id ' . $judgetaskid);
         }
+        [$judgehost, $judgeTask] = $this->getEnabledJudgehostForTask($hostname, (int)$judgetaskid, requireValid: true);
 
         $submission = $judgeTask->getSubmission();
         if (!$submission) {
@@ -1572,13 +1583,6 @@ class JudgehostController extends AbstractFOSRestController
         }
 
         $language = $submission->getLanguage();
-
-        $hostname = $request->request->get('hostname');
-        $judgehost = $this->em->getRepository(Judgehost::class)->findOneBy(['hostname' => $hostname]);
-        if (!$judgehost) {
-            throw new BadRequestHttpException(
-                'Register yourself first. You (' . $hostname . ') are not known to us yet.');
-        }
 
         $reportedVersions = [];
         if ($request->request->has('compiler')) {
@@ -2243,6 +2247,65 @@ class JudgehostController extends AbstractFOSRestController
             return $this->serializeJudgeTasks($judgetasks, $judgehost);
         }
         return null;
+    }
+
+    /**
+     * Load the judgehost and task, verifying the judgehost is enabled and owns the task.
+     *
+     * @return array{Judgehost, JudgeTask}
+     */
+    private function getEnabledJudgehostForTask(
+        string $hostname,
+        int $judgeTaskId,
+        bool $requireValid = false
+    ): array {
+        $judgehost = $this->em->getRepository(Judgehost::class)->findOneBy(['hostname' => $hostname]);
+        if (!$judgehost) {
+            throw new BadRequestHttpException(
+                'Register yourself first. You (' . $hostname . ') are not known to us yet.'
+            );
+        }
+        if (!$judgehost->getEnabled()) {
+            throw new AccessDeniedHttpException(sprintf('Judgehost \'%s\' is disabled.', $hostname));
+        }
+
+        $judgeTask = $this->em->getRepository(JudgeTask::class)->find($judgeTaskId);
+        if (!$judgeTask) {
+            throw new BadRequestHttpException('Unknown judge task with id ' . $judgeTaskId);
+        }
+        if ($judgeTask->getJudgehost()?->getJudgehostid() !== $judgehost->getJudgehostid()) {
+            throw new AccessDeniedHttpException(
+                sprintf('Judge task %d is not assigned to judgehost \'%s\'.', $judgeTaskId, $hostname)
+            );
+        }
+        if ($requireValid && !$judgeTask->getValid()) {
+            throw new AccessDeniedHttpException(sprintf('Judge task %d is no longer valid.', $judgeTaskId));
+        }
+
+        return [$judgehost, $judgeTask];
+    }
+
+    /**
+     * For non-jury judgehost callers, require a task owned by an enabled judgehost.
+     *
+     * Does not require valid=1 because a concurrent compile error or lazy-eval verdict
+     * can invalidate a task right before a daemon fetches its source or testcase; returning
+     * 403 there causes judgedaemon to crash or disable the testcase globally.
+     */
+    private function requireJudgeTaskForFileFetch(Request $request): ?JudgeTask
+    {
+        if ($this->isGranted('ROLE_JURY')) {
+            return null;
+        }
+
+        $hostname = $request->query->get('hostname');
+        $judgeTaskId = $request->query->get('judgetaskid');
+        if (!is_string($hostname) || $hostname === '' || !is_string($judgeTaskId) || !ctype_digit($judgeTaskId)) {
+            throw new BadRequestHttpException('Arguments \'hostname\' and \'judgetaskid\' are mandatory.');
+        }
+
+        [, $judgeTask] = $this->getEnabledJudgehostForTask($hostname, (int)$judgeTaskId);
+        return $judgeTask;
     }
 
     private function disableJudgehostForContradiction(Judging $judging, string $hostname, string $outputCompile): void

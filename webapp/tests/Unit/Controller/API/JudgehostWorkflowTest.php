@@ -12,9 +12,11 @@ use App\Entity\JudgingRunPass;
 use App\Entity\Problem;
 use App\Entity\QueueTask;
 use App\Entity\Rejudging;
+use App\Entity\Role;
 use App\Entity\Submission;
 use App\Entity\SubmissionSource;
 use App\Entity\Team;
+use App\Entity\User;
 use App\Entity\Version;
 use App\Service\RejudgingService;
 use App\Service\SubmissionService;
@@ -23,6 +25,7 @@ use App\Tests\Unit\BaseTestCase;
 use Doctrine\ORM\EntityManagerInterface;
 use Exception;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
+use Symfony\Component\PasswordHasher\Hasher\UserPasswordHasherInterface;
 
 /**
  * Drives the judgehosts API the way a judgedaemon does: register, fetch work, report compile
@@ -836,5 +839,130 @@ class JudgehostWorkflowTest extends BaseTestCase
 
         self::assertCount(1, $active, 'exactly one version stays active per judgehost and language');
         self::assertSame('gcc 14.1.0', $active[0]->getCompilerVersion());
+    }
+
+    public function testCheckVersionsDeniesJury(): void
+    {
+        $tasks = $this->claimWorkForOneSubmission();
+        $judgeTaskId = (int)$tasks[0]['judgetaskid'];
+
+        $em = $this->freshEm();
+        $juryRole = $em->getRepository(Role::class)->findOneBy(['dj_role' => 'jury']);
+        self::assertNotNull($juryRole);
+        $juryUser = new User();
+        $password = 'jury-pass';
+        $juryUser
+            ->setExternalid('test-jury-check-versions')
+            ->setUsername('test-jury-check-versions')
+            ->setName('Test Jury')
+            ->setPassword(self::getContainer()->get(UserPasswordHasherInterface::class)->hashPassword($juryUser, $password))
+            ->addUserRole($juryRole);
+        $em->persist($juryUser);
+        $em->flush();
+
+        $this->client->request('PUT', sprintf('/api/judgehosts/check_versions/%d', $judgeTaskId), [
+            'hostname' => self::HOSTNAME,
+            'compiler' => base64_encode('gcc 14.1.0'),
+        ], [], [
+            'PHP_AUTH_USER' => 'test-jury-check-versions',
+            'PHP_AUTH_PW' => $password,
+        ]);
+
+        self::assertSame(403, $this->client->getResponse()->getStatusCode());
+    }
+
+    public function testJudgehostTaskOwnershipAndEnabledChecks(): void
+    {
+        $tasks = $this->claimWorkForOneSubmission();
+        $judgeTaskId = (int)$tasks[0]['judgetaskid'];
+
+        $otherHost = 'other-judgehost';
+        $this->registerJudgehost($otherHost);
+
+        $runPayload = [
+            'runresult' => 'correct',
+            'runtime' => '0.01',
+            'output_run' => base64_encode('run'),
+            'output_diff' => base64_encode('diff'),
+            'output_error' => base64_encode(''),
+            'output_system' => base64_encode(''),
+            'metadata' => base64_encode(''),
+            'start_time' => (string)(microtime(true) - 1),
+            'end_time' => (string)microtime(true),
+        ];
+
+        // Another enabled judgehost cannot act on a task it does not own.
+        $this->request('PUT', sprintf('/judgehosts/update-judging/%s/%d', $otherHost, $judgeTaskId), [
+            'compile_success' => 1,
+            'output_compile' => base64_encode('ok'),
+        ], 403);
+        $this->request('POST', sprintf('/judgehosts/add-judging-run/%s/%d', $otherHost, $judgeTaskId), $runPayload, 403);
+        $this->request('POST', sprintf('/judgehosts/add-debug-info/%s/%d', $otherHost, $judgeTaskId), [
+            'output_run' => base64_encode('out'),
+        ], 403);
+        $this->request('PUT', sprintf('/judgehosts/check_versions/%d', $judgeTaskId), [
+            'hostname' => $otherHost,
+            'compiler' => base64_encode('gcc 14.1.0'),
+        ], 403);
+
+        // Once disabled, the owning judgehost cannot act on the task either.
+        $em = $this->freshEm();
+        $judgehost = $em->getRepository(Judgehost::class)->findOneBy(['hostname' => self::HOSTNAME]);
+        $judgehost->setEnabled(false);
+        $em->flush();
+
+        $this->request('PUT', sprintf('/judgehosts/update-judging/%s/%d', self::HOSTNAME, $judgeTaskId), [
+            'compile_success' => 1,
+            'output_compile' => base64_encode('ok'),
+        ], 403);
+        $this->request('POST', sprintf('/judgehosts/add-judging-run/%s/%d', self::HOSTNAME, $judgeTaskId), $runPayload, 403);
+        $this->request('POST', sprintf('/judgehosts/add-debug-info/%s/%d', self::HOSTNAME, $judgeTaskId), [
+            'output_run' => base64_encode('out'),
+        ], 403);
+        $this->request('PUT', sprintf('/judgehosts/check_versions/%d', $judgeTaskId), [
+            'hostname' => self::HOSTNAME,
+            'compiler' => base64_encode('gcc 14.1.0'),
+        ], 403);
+    }
+
+    public function testGetFilesBindsJudgehostToAssignedTask(): void
+    {
+        $tasks = $this->claimWorkForOneSubmission();
+        $task = $tasks[0];
+        $judgeTaskId = (int)$task['judgetaskid'];
+        $contestId = $task['contestid'];
+        $submitId = $task['submitid'];
+        $testcaseId = $task['testcase_id'];
+
+        $sourceUrl = sprintf('/judgehosts/get_files/source/%s/%s', $contestId, $submitId);
+        $testcaseUrl = sprintf('/judgehosts/get_files/testcase/%s', $testcaseId);
+
+        // Missing hostname/judgetaskid is rejected.
+        $this->request('GET', $sourceUrl, [], 400);
+        $this->request('GET', $testcaseUrl, [], 400);
+
+        // Matching enabled owner and active task succeeds.
+        $params = ['hostname' => self::HOSTNAME, 'judgetaskid' => $judgeTaskId];
+        $this->request('GET', $sourceUrl, $params, 200);
+        $this->request('GET', $testcaseUrl, $params, 200);
+
+        // Mismatched submission or testcase is rejected.
+        $this->request('GET', sprintf('/judgehosts/get_files/source/%s/wrong', $contestId), $params, 403);
+        $this->request('GET', '/judgehosts/get_files/testcase/999999', $params, 403);
+
+        // Another host is rejected.
+        $otherHost = 'other-file-judgehost';
+        $this->registerJudgehost($otherHost);
+        $otherParams = ['hostname' => $otherHost, 'judgetaskid' => $judgeTaskId];
+        $this->request('GET', $sourceUrl, $otherParams, 403);
+        $this->request('GET', $testcaseUrl, $otherParams, 403);
+
+        // Disabled owning host is rejected.
+        $em = $this->freshEm();
+        $judgehost = $em->getRepository(Judgehost::class)->findOneBy(['hostname' => self::HOSTNAME]);
+        $judgehost->setEnabled(false);
+        $em->flush();
+        $this->request('GET', $sourceUrl, $params, 403);
+        $this->request('GET', $testcaseUrl, $params, 403);
     }
 }
