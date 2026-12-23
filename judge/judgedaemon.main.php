@@ -623,7 +623,7 @@ class JudgeDaemon
         foreach ($row as $judgetask) {
             if (!$this->compileAndRunSubmission($judgetask, $workdirpath)) {
                 // Potentially return remaining outstanding judgetasks here.
-                $returnedJudgings = $this->request('judgehosts', 'POST', ['hostname' => urlencode($this->myhost)], false);
+                $returnedJudgings = $this->request('judgehosts', 'POST', ['hostname' => urlencode($this->myhost), 'hardware_id' => file_get_contents('/etc/machine-id')], false);
                 if ($returnedJudgings !== null) {
                     $returnedJudgings = dj_json_decode($returnedJudgings);
                     foreach ($returnedJudgings as $jud) {
@@ -1501,6 +1501,12 @@ class JudgeDaemon
 
     private function registerJudgehost(): void
     {
+        $hardwareId = file_get_contents('/etc/machine-id');
+        if (!$hardwareId) {
+            // This file should always exist but we don't really need it.
+            $hardwareId = "Failed-reading";
+        }
+
         $endpoint = &$this->endpoint;
 
         // Only try to register every 30s.
@@ -1524,7 +1530,7 @@ class JudgeDaemon
         // Auto-register judgehost.
         // If there are any unfinished judgings in the queue in my name,
         // they have and will not be finished. Give them back.
-        $unfinished = $this->request('judgehosts', 'POST', ['hostname' => urlencode($this->myhost)], false);
+        $unfinished = $this->request('judgehosts', 'POST', ['hostname' => urlencode($this->myhost), 'hardware_id' => $hardwareId], false);
         if ($unfinished === null) {
             logmsg(LOG_WARNING, "Registering judgehost on endpoint " . $this->endpoint['id'] . " failed.");
         } else {
@@ -1894,7 +1900,12 @@ class JudgeDaemon
             logmsg(LOG_NOTICE, "Received HARD exit signal, aborting current judging.");
 
             // Make sure the domserver knows that we didn't finish this judging.
-            $unfinished = $this->request('judgehosts', 'POST', ['hostname' => urlencode($this->myhost)]);
+            $hardwareId = file_get_contents('/etc/machine-id');
+            if (!$hardwareId) {
+                // This file should always exist but we don't really need it.
+                $hardwareId = "Failed-reading";
+            }
+            $unfinished = $this->request('judgehosts', 'POST', ['hostname' => urlencode($this->myhost), 'hardware_id' => $hardwareId]);
             $unfinished = dj_json_decode($unfinished);
             foreach ($unfinished as $jud) {
                 logmsg(LOG_WARNING, "Aborted judging task " . $jud['judgetaskid'] .
