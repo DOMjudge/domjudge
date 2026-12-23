@@ -2,6 +2,7 @@
 
 namespace App\Tests\Unit\Twig;
 
+use App\Entity\Contest;
 use App\Entity\ContestProblem;
 use App\Entity\ExternalSourceWarning;
 use App\Entity\Testcase as TestcaseEntity;
@@ -11,6 +12,7 @@ use App\Service\DOMJudgeService;
 use App\Service\EventLogService;
 use App\Service\SubmissionService;
 use App\Twig\TwigExtension;
+use App\Utils\Utils;
 use Closure;
 use Doctrine\ORM\EntityManagerInterface;
 use Generator;
@@ -46,6 +48,7 @@ class TwigExtensionTest extends TestCase
 
     private TwigExtension $twigExtension;
     private DOMJudgeService&MockObject $dj;
+    private ConfigurationService&MockObject $config;
     private RouterInterface&MockObject $router;
     private SerializerInterface&MockObject $serializer;
     private Environment&MockObject $twigEnvironment;
@@ -53,13 +56,14 @@ class TwigExtensionTest extends TestCase
     protected function setUp(): void
     {
         $this->dj         = $this->createMock(DOMJudgeService::class);
+        $this->config     = $this->createMock(ConfigurationService::class);
         $this->router     = $this->createMock(RouterInterface::class);
         $this->serializer = $this->createMock(SerializerInterface::class);
 
         $this->twigEnvironment = $this->createMock(Environment::class);
         $this->twigExtension = new TwigExtension(
             $this->dj,
-            $this->createMock(ConfigurationService::class),
+            $this->config,
             $this->twigEnvironment,
             $this->createMock(EntityManagerInterface::class),
             $this->createMock(SubmissionService::class),
@@ -822,6 +826,76 @@ class TwigExtensionTest extends TestCase
 
         self::assertStringNotContainsString('<img', $html);
         self::assertStringContainsString('&lt;img', $html);
+    }
+
+    private function createMockContest(float $startTime, float $endTime): Contest&MockObject
+    {
+        $contest = $this->createMock(Contest::class);
+        $contest->method('getEndtime')->willReturn($endTime);
+        $contest->method('getContestTime')->willReturnCallback(
+            static fn(float $time): float => $time - $startTime
+        );
+        return $contest;
+    }
+
+    private function configureTimeSettings(bool $showRelativeTime): void
+    {
+        $this->config->method('get')->willReturnCallback(
+            static fn(string $name): mixed => match ($name) {
+                'show_relative_time' => $showRelativeTime,
+                'time_format'        => 'H:i',
+                default              => null,
+            }
+        );
+    }
+
+    #[DataProvider('providePrinttimeCases')]
+    public function testPrinttime(
+        float $offsetSeconds,
+        bool $showRelativeTime,
+        ?bool $maskOutsideContest,
+        ?string $expected,
+    ): void {
+        $startTime = 1700000000.0;
+        $contest   = $this->createMockContest($startTime, $startTime + 5 * 3600);
+        $timestamp = $startTime + $offsetSeconds;
+        $this->configureTimeSettings($showRelativeTime);
+
+        $actual = $maskOutsideContest === null
+            ? $this->twigExtension->printtime($timestamp, null, $contest)
+            : $this->twigExtension->printtime($timestamp, null, $contest, $maskOutsideContest);
+
+        self::assertSame($expected ?? Utils::printtime($timestamp, 'H:i'), $actual);
+    }
+
+    public static function providePrinttimeCases(): Generator
+    {
+        yield 'default unmasked absolute after contest' => [5 * 3600 + 300.0, false, null, null];
+        yield 'default unmasked relative before contest' => [-300.0, true, null, '-0:05'];
+        yield 'default unmasked relative after contest'  => [5 * 3600 + 300.0, true, null, '5:05'];
+        yield 'masked absolute before contest'           => [-300.0, false, true, 'Before contest'];
+        yield 'masked absolute after contest'            => [5 * 3600 + 300.0, false, true, 'After contest'];
+        yield 'masked relative at exact end'             => [5 * 3600.0, true, true, '5:00'];
+    }
+
+    public function testPrinttimeHover(): void
+    {
+        $startTime  = 1700000000.0;
+        $endTime    = $startTime + 5 * 3600;
+        $beforeTime = $startTime - 600.0;
+        $duringTime = $startTime + 3600.0;
+        $afterTime  = $endTime + 600.0;
+        $contest    = $this->createMockContest($startTime, $endTime);
+        $this->configureTimeSettings(false);
+
+        $hover = static fn(float $t): string => '<span title="' . Utils::printtime($t, 'Y-m-d H:i:s (T)') . '">'
+            . Utils::printtime($t, 'H:i') . '</span>';
+
+        self::assertSame($hover($afterTime), $this->twigExtension->printtimeHover($afterTime, $contest));
+        self::assertSame('Before contest', $this->twigExtension->printtimeHover($beforeTime, $contest, true));
+        self::assertSame($hover($duringTime), $this->twigExtension->printtimeHover($duringTime, $contest, true));
+        self::assertSame('After contest', $this->twigExtension->printtimeHover($afterTime, $contest, true));
+        self::assertSame($hover($duringTime), $this->twigExtension->printtimeHover($duringTime, null, true));
     }
 
 }

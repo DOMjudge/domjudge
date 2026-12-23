@@ -53,15 +53,15 @@
                         {% if stats is defined %}
                             <th scope="col" class="ps-4">
                                 <div class="problem-stats-axis">
-                                    <span class="problem-stats-axis-start">{{ stats.start | printtime(null, contest, false) }}</span>
-                                    <span class="problem-stats-axis-end">{{ stats.end | printtime(null, contest, false) }}</span>
+                                    <span class="problem-stats-axis-start">{{ stats.start | printtime(null, contest) }}</span>
+                                    <span class="problem-stats-axis-end">{{ stats.end | printtime(null, contest) }}</span>
                                     {% if stats.freezeBucket is not null %}
                                         <span
                                             class="problem-stats-freeze"
                                             style="grid-column: {{ stats.freezeBucket + 1 }}"
                                             data-bs-toggle="tooltip"
                                             data-bs-placement="top"
-                                            title="Scoreboard frozen since {{ contest.freezetime | printtime(null, contest, false) }}">
+                                            title="Scoreboard frozen since {{ contest.freezetime | printtime(null, contest) }}">
                                             <i class="fas fa-snowflake"></i>
                                         </span>
                                     {% endif %}
@@ -208,7 +208,7 @@
                                                 data-bs-toggle="tooltip"
                                                 data-bs-placement="top"
                                                 data-bs-html="true"
-                                                title="Between {{ correctStat.start.timestamp | printtime(null, contest, false) }} and {{ correctStat.end.timestamp | printtime(null, contest, false) }}:<br/>{{ statsLabel }}">
+                                                title="Between {{ correctStat.start.timestamp | printtime(null, contest) }} and {{ correctStat.end.timestamp | printtime(null, contest) }}:<br/>{{ statsLabel }}">
                                                 <div class="problem-stats-half problem-stats-half-up">
                                                     {% if upCount > 0 %}
                                                         <div class="problem-stats-bar {{ upClass }}" style="--bar-height: {{ upPct }}%"></div>

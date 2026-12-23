@@ -19,7 +19,7 @@
             </div>
             <div class="p-2">
                 Submitted:
-                <b>{{ judging.submission.submittime | printtime(null, current_team_contest) }}</b>
+                <b>{{ judging.submission.submittime | printtime(null, current_team_contest, maskOutsideContest: true) }}</b>
             </div>
             <div class="p-2">
                 Language:
