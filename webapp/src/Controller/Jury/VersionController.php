@@ -106,6 +106,16 @@ class VersionController extends BaseController
     }
 
     #[IsGranted('ROLE_ADMIN')]
+    #[Route(path: '/check', name: 'jury_versions_check', methods: ['POST'])]
+    public function checkAction(): Response
+    {
+        $count = $this->dj->scheduleVersionChecks();
+        $this->addFlash('success', "Scheduled $count version check tasks.");
+
+        return $this->redirectToRoute('jury_versions');
+    }
+
+    #[IsGranted('ROLE_ADMIN')]
     #[Route(path: '/clear-all', name: 'jury_versions_clear_all', methods: ['POST'])]
     public function clearAllAction(): Response
     {

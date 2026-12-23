@@ -2122,4 +2122,37 @@ class DOMJudgeService implements ResetInterface
         }
         return false;
     }
+
+    /**
+     * Schedule CONFIG_CHECK judge tasks to run version checks on all available
+     * judgehosts for all enabled languages with configured version commands.
+     */
+    public function scheduleVersionChecks(): int
+    {
+        $judgehosts = $this->em->getRepository(Judgehost::class)->findBy(['enabled' => true, 'hidden' => false]);
+        $languages = array_filter(
+            $this->em->getRepository(Language::class)->findBy(['allowJudge' => true, 'allowSubmit' => true]),
+            fn(Language $l): bool => !empty($l->getCompilerVersionCommand()) || !empty($l->getRunnerVersionCommand())
+        );
+
+        $cnt = 0;
+        foreach ($judgehosts as $judgehost) {
+            foreach ($languages as $language) {
+                $judgeTask = (new JudgeTask())
+                    ->setType(JudgeTaskType::CONFIG_CHECK)
+                    ->setJudgehost($judgehost)
+                    ->setPriority(JudgeTask::PRIORITY_DEFAULT)
+                    ->setCompileConfig(Utils::jsonEncode(['langid' => $language->getLangid()]));
+                $this->em->persist($judgeTask);
+                $cnt++;
+            }
+        }
+
+        if ($cnt > 0) {
+            $this->em->flush();
+            $this->auditlog('version', null, "scheduled $cnt version check tasks");
+        }
+
+        return $cnt;
+    }
 }
