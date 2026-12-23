@@ -1181,6 +1181,36 @@ YAML;
         self::assertNotNull($freshEm->getRepository(Problem::class)->find($probId));
     }
 
+    public function testCustomValidatorImportedFromZip(): void
+    {
+        /** @var ImportProblemService $service */
+        $service = static::getContainer()->get(ImportProblemService::class);
+        $messages = [];
+        $problem = $this->import($service, [
+            'problem.yaml' => "name: validator test\nvalidation: custom\n",
+            'output_validators/val/run' => "#!/bin/sh\nexit 42\n",
+            'output_validators/val/helper.cc' => "int main() {}\n",
+            'output_validators/val/domjudge-executable.ini' => "description = ignored\n",
+            'data/sample/1.in' => "1\n",
+            'data/sample/1.ans' => "1\n",
+        ], null, $messages);
+
+        self::assertNotNull($problem, implode('; ', $messages['danger']));
+        self::assertEmpty($messages['danger']);
+
+        $executable = $problem->getCompareExecutable();
+        self::assertNotNull($executable);
+        $files = [];
+        foreach ($executable->getImmutableExecutable()->getFiles() as $file) {
+            $files[$file->getFilename()] = [$file->getFileContent(), $file->isExecutable()];
+        }
+        ksort($files);
+        self::assertSame([
+            'helper.cc' => ["int main() {}\n", false],
+            'run' => ["#!/bin/sh\nexit 42\n", true],
+        ], $files);
+    }
+
     /**
      * @param array<string, string> $files
      * @param array<string, string[]> $messages
