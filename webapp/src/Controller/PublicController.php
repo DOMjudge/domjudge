@@ -347,6 +347,10 @@ class PublicController extends BaseController
         if (!$contest) {
             throw new NotFoundHttpException('No active contest');
         }
+        // Problems are not public before the contest starts.
+        if (!$contest->getFreezeData()->started()) {
+            throw new NotFoundHttpException(sprintf('Problem %s not found or not available', $probId));
+        }
 
         $problem = $this->em->getRepository(Problem::class)->findByExternalId($probId);
         if ($problem === null) {
@@ -365,17 +369,16 @@ class PublicController extends BaseController
         }
 
         /** @var Clarification[] $clarifications */
-        $clarifications = [];
-        if ($contest->getStartTimeObject()?->getTimestamp() <= time()) {
-            $clarifications = $this->clarificationService->getQueryBuilder(externalContestId: $contest->getExternalid(), problem: strval($problem->getProbid()))
-                ->select('clar', 'p')
-                ->andWhere('clar.sender IS NULL')
-                ->andWhere('clar.recipient IS NULL')
-                ->addOrderBy('clar.submittime', 'DESC')
-                ->addOrderBy('clar.clarid', 'DESC')
-                ->getQuery()
-                ->getResult();
-        }
+        $clarifications = $this->clarificationService->getQueryBuilder(
+            externalContestId: $contest->getExternalid(),
+            problem: strval($problem->getProbid()),
+            onlyForRecipientTeam: true,
+            onlyFromJury: true)
+            ->select('clar', 'p')
+            ->addOrderBy('clar.submittime', 'DESC')
+            ->addOrderBy('clar.clarid', 'DESC')
+            ->getQuery()
+            ->getResult();
 
         $data = [
             'clarifications' => $clarifications,
@@ -400,10 +403,12 @@ class PublicController extends BaseController
             throw new NotFoundHttpException('No active contest');
         }
         /** @var Clarification|null $clarification */
-        $clarification = $this->clarificationService->getQueryBuilder(externalContestId: $contest->getExternalid(), externalClarificationId: $clarId)
+        $clarification = $this->clarificationService->getQueryBuilder(
+            externalContestId: $contest->getExternalid(),
+            externalClarificationId: $clarId,
+            onlyForRecipientTeam: true,
+            onlyFromJury: true)
             ->select('clar, p, c')
-            ->andWhere('clar.sender IS NULL')
-            ->andWhere('clar.recipient IS NULL')
             ->getQuery()
             ->getOneOrNullResult();
 
