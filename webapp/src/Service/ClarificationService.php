@@ -158,7 +158,7 @@ readonly class ClarificationService
                 // For non-staff users, only expose the problems after the contest has started.
                 // `WF Access Policy` allows for clarifications before the contest, but not to disclose the problem
                 // so referencing them in clarifications would violate referential integrity.
-                ->andWhere('c.starttime < :now OR clar.problem IS NULL')
+                ->andWhere('(c.starttimeEnabled = true AND c.starttime <= :now) OR clar.problem IS NULL')
                 ->setParameter('now', Utils::now())
                 // Don't display future clarifications to non-jury users.
                 ->andWhere('clar.submittime <= :now');
