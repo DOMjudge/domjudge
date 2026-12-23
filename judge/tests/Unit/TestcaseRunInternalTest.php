@@ -67,7 +67,8 @@ class TestcaseRunInternalTest extends TestCase
         string $compare_runpath,
         ?string $compare_args,
         ?array $run_config = null,
-        ?array $compare_config = null
+        ?array $compare_config = null,
+        int $output_storage_limit = -1
     ): Verdict {
         $run_config = $run_config ?? $this->defaultRunConfig();
         $compare_config = $compare_config ?? $this->defaultCompareConfig();
@@ -83,7 +84,9 @@ class TestcaseRunInternalTest extends TestCase
             $compare_runpath,
             $compare_args,
             $run_config,
-            $compare_config
+            $compare_config,
+            null,
+            $output_storage_limit
         );
     }
 
@@ -486,5 +489,70 @@ class TestcaseRunInternalTest extends TestCase
         chmod($passdir, 0755);
         clearstatcache(true);
         $this->assertSame($expectedPostPerms, fileperms($passdir . '/feedback') & 0777);
+    }
+
+    public function testTruncatesValidatorAndRunguardOutputsToStorageLimit(): void
+    {
+        $input = $this->createTestFile('input.in', 'input');
+        $output = $this->createTestFile('output.ans', 'output');
+        $passdir = $this->createNestedPassDir('judging_trunc/testcase00001/1');
+
+        $programMeta = $this->createMetaFile('trunc.program.meta', [
+            'exitcode' => 0,
+            'cpu-time' => '0.001',
+            'wall-time' => '0.001',
+            'memory-bytes' => 1024,
+            'time-result' => '',
+            'stdout-bytes' => 0,
+            'stderr-bytes' => 0,
+        ]);
+        $compareMeta = $this->createMetaFile('trunc.compare.meta', [
+            'exitcode' => 42,
+        ]);
+
+        $limit = 32;
+        $longA = str_repeat('A', 200);
+        $longB = str_repeat('B', 200);
+        $longC = str_repeat('C', 200);
+        $longD = str_repeat('D', 200);
+
+        $run = $this->createExecutable('run_trunc.sh', implode("\n", [
+            'cp ' . escapeshellarg($programMeta) . ' program.meta',
+            'cp ' . escapeshellarg($compareMeta) . ' compare.meta',
+            'printf %s ' . escapeshellarg($longA) . ' > feedback/judgeerror.txt',
+            'printf %s ' . escapeshellarg($longB) . ' > compare.tmp',
+            'printf %s ' . escapeshellarg($longC) . ' > compare.err',
+            'printf %s ' . escapeshellarg($longD) . ' >&2',
+            'exit 42',
+        ]));
+
+        $this->withDummyRunpipe(function () use ($input, $output, $passdir, $run, $limit): void {
+            $result = $this->callTestcaseRunInternal(
+                $input,
+                $output,
+                $this->defaultTimelimit(),
+                $passdir,
+                $run,
+                true,
+                '',
+                null,
+                null,
+                null,
+                $limit
+            );
+            $this->assertEquals(Verdict::CORRECT, $result);
+        });
+
+        chmod($passdir, 0755);
+        $judgeMessage = (string)file_get_contents($passdir . '/feedback/judgemessage.txt');
+        $systemOut = (string)file_get_contents($passdir . '/system.out');
+
+        $this->assertSame(3, substr_count($judgeMessage, "[output storage truncated after {$limit} B]"));
+        $this->assertStringNotContainsString($longA, $judgeMessage);
+        $this->assertStringNotContainsString($longB, $judgeMessage);
+        $this->assertStringNotContainsString($longC, $judgeMessage);
+
+        $this->assertStringContainsString("[output storage truncated after {$limit} B]", $systemOut);
+        $this->assertStringNotContainsString($longD, $systemOut);
     }
 }
