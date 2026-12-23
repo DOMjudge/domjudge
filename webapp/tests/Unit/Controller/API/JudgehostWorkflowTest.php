@@ -124,12 +124,16 @@ class JudgehostWorkflowTest extends BaseTestCase
     /**
      * @return array<int, array<string, mixed>>
      */
-    private function fetchWork(string $hostname = self::HOSTNAME): array
+    private function fetchWork(string $hostname = self::HOSTNAME, ?int $maxBatchSize = null): array
     {
+        $params = ['hostname' => $hostname];
+        if ($maxBatchSize !== null) {
+            $params['max_batchsize'] = $maxBatchSize;
+        }
         return (array)$this->request(
             'POST',
             '/judgehosts/fetch-work',
-            ['hostname' => $hostname],
+            $params,
         );
     }
 
@@ -197,12 +201,12 @@ class JudgehostWorkflowTest extends BaseTestCase
     /**
      * @param array<string, string|int> $parameters
      */
-    private function updateJudging(int $judgeTaskId, array $parameters): void
+    private function updateJudging(int $judgeTaskId, array $parameters, string $hostname = self::HOSTNAME): void
     {
         // updateJudgingAction returns void, so Symfony answers 204 No Content.
         $this->request(
             'PUT',
-            sprintf('/judgehosts/update-judging/%s/%d', self::HOSTNAME, $judgeTaskId),
+            sprintf('/judgehosts/update-judging/%s/%d', $hostname, $judgeTaskId),
             $parameters,
             204
         );
@@ -394,6 +398,166 @@ class JudgehostWorkflowTest extends BaseTestCase
             'valid' => true,
         ]);
         self::assertSame([], $remaining, 'a compile error must invalidate the remaining judge tasks');
+    }
+
+    /**
+     * When one judgehost compiles successfully and another fails compilation on the same
+     * judging, the broken judgehost is disabled, an internal error is linked to the judging,
+     * its unfinished tasks are returned and re-queued (even if the QueueTask had already been
+     * deleted), and the healthy judgehost can fetch and finish the judging.
+     */
+    public function testCompileContradictionAfterSuccessDisablesBrokenJudgehostAndRequeuesTasks(): void
+    {
+        $brokenHost = 'broken-judgehost';
+        $this->registerJudgehost(self::HOSTNAME);
+        $this->registerJudgehost($brokenHost);
+        $this->addSubmission(problem: 'boolfind');
+
+        $healthyTasks = $this->fetchWork(self::HOSTNAME, 1);
+        self::assertCount(1, $healthyTasks);
+        $brokenTasks = $this->fetchWork($brokenHost, 100);
+        self::assertNotEmpty($brokenTasks);
+
+        $healthyTaskId = (int)$healthyTasks[0]['judgetaskid'];
+        $brokenTaskId = (int)$brokenTasks[0]['judgetaskid'];
+        $judgingId = $this->judgingForTask($healthyTaskId)->getJudgingid();
+
+        // All tasks are now claimed, so another fetch-work deletes the QueueTask.
+        self::assertSame([], $this->fetchWork(self::HOSTNAME));
+        self::assertNull(
+            $this->freshEm()->getRepository(QueueTask::class)->findOneBy(['judging' => $judgingId]),
+            'QueueTask is deleted once all tasks are handed out'
+        );
+
+        // Healthy judgehost compiles successfully and finishes its run.
+        $this->updateJudging($healthyTaskId, [
+            'compile_success' => 1,
+            'output_compile' => base64_encode('compiled ok'),
+            'compile_metadata' => base64_encode('meta'),
+        ]);
+        $this->reportRun($healthyTaskId, 'correct');
+
+        // Broken judgehost fails compilation on the same judging.
+        $this->updateJudging($brokenTaskId, [
+            'compile_success' => 0,
+            'output_compile' => base64_encode('g++ not found'),
+            'compile_metadata' => base64_encode('meta'),
+        ], $brokenHost);
+
+        $em = $this->freshEm();
+        $judging = $em->getRepository(Judging::class)->find($judgingId);
+        self::assertNull($judging->getResult(), 'contradicting compile error must not overwrite a pending judging');
+        self::assertSame(0, $this->judgedCount($judgingId), 'a contradicting compile error must not log the judging as judged');
+        self::assertNotNull($judging->getInternalError(), 'the judging must be linked to the internal error');
+        self::assertSame(
+            ['kind' => 'judgehost', 'hostname' => $brokenHost],
+            $judging->getInternalError()->getDisabled()
+        );
+
+        self::assertFalse($em->getRepository(Judgehost::class)->findOneBy(['hostname' => $brokenHost])->getEnabled());
+        self::assertTrue($em->getRepository(Judgehost::class)->findOneBy(['hostname' => self::HOSTNAME])->getEnabled());
+
+        // The broken judgehost's tasks must be re-queued so the healthy judgehost can finish the judging.
+        $requeuedTasks = $this->fetchWork(self::HOSTNAME);
+        self::assertCount(count($brokenTasks), $requeuedTasks, 'healthy judgehost must receive the given-back tasks');
+        foreach ($requeuedTasks as $task) {
+            $this->reportRun((int)$task['judgetaskid'], 'correct');
+        }
+
+        $judging = $this->freshEm()->getRepository(Judging::class)->find($judgingId);
+        self::assertSame(Judging::RESULT_CORRECT, $judging->getResult());
+        self::assertNotNull($judging->getEndtime());
+    }
+
+    /**
+     * When a broken judgehost fails compilation first and a healthy judgehost subsequently
+     * compiles successfully on the same judging, the broken judgehost is disabled, an internal
+     * error is linked to the judging, no invalid tasks are re-queued, and any run subsequently
+     * reported by the healthy judgehost does not overwrite the compiler-error verdict or fail.
+     */
+    public function testCompileContradictionAfterErrorDisablesBrokenJudgehostAndHandlesRuns(): void
+    {
+        $brokenHost = 'broken-judgehost';
+        $this->registerJudgehost($brokenHost);
+        $this->registerJudgehost(self::HOSTNAME);
+        $this->addSubmission(problem: 'boolfind');
+
+        $brokenTasks = $this->fetchWork($brokenHost, 1);
+        self::assertCount(1, $brokenTasks);
+        $healthyTasks = $this->fetchWork(self::HOSTNAME, 100);
+        self::assertNotEmpty($healthyTasks);
+
+        $brokenTaskId = (int)$brokenTasks[0]['judgetaskid'];
+        $healthyTaskId = (int)$healthyTasks[0]['judgetaskid'];
+        $judgingId = $this->judgingForTask($brokenTaskId)->getJudgingid();
+
+        // Broken judgehost reports compile error first.
+        $this->updateJudging($brokenTaskId, [
+            'compile_success' => 0,
+            'output_compile' => base64_encode('g++ not found'),
+            'compile_metadata' => base64_encode('meta'),
+        ], $brokenHost);
+
+        // Healthy judgehost reports compile success.
+        $this->updateJudging($healthyTaskId, [
+            'compile_success' => 1,
+            'output_compile' => base64_encode('compiled ok'),
+            'compile_metadata' => base64_encode('meta'),
+        ]);
+
+        $em = $this->freshEm();
+        $judging = $em->getRepository(Judging::class)->find($judgingId);
+        self::assertSame(Judging::RESULT_COMPILER_ERROR, $judging->getResult());
+        self::assertNotNull($judging->getInternalError(), 'the judging must be linked to the internal error');
+        self::assertSame(
+            ['kind' => 'judgehost', 'hostname' => $brokenHost],
+            $judging->getInternalError()->getDisabled()
+        );
+        self::assertFalse($em->getRepository(Judgehost::class)->findOneBy(['hostname' => $brokenHost])->getEnabled());
+        self::assertTrue($em->getRepository(Judgehost::class)->findOneBy(['hostname' => self::HOSTNAME])->getEnabled());
+        self::assertSame([], $this->fetchWork(self::HOSTNAME), 'invalid tasks must not be re-queued');
+
+        // Reporting a run from the healthy judgehost must return 0 (no more work) and keep compiler-error.
+        $needsMoreWork = $this->reportRun($healthyTaskId, 'wrong-answer');
+        self::assertSame(0, $needsMoreWork);
+        self::assertSame(
+            Judging::RESULT_COMPILER_ERROR,
+            $this->freshEm()->getRepository(Judging::class)->find($judgingId)->getResult()
+        );
+    }
+
+    public function testDuplicateCompileErrorLogsJudgingOnlyOnce(): void
+    {
+        $secondHost = 'second-judgehost';
+        $this->registerJudgehost(self::HOSTNAME);
+        $this->registerJudgehost($secondHost);
+        $this->addSubmission(problem: 'boolfind');
+
+        $firstTasks = $this->fetchWork(self::HOSTNAME, 1);
+        $secondTasks = $this->fetchWork($secondHost, 100);
+        self::assertNotEmpty($firstTasks);
+        self::assertNotEmpty($secondTasks);
+
+        $firstTaskId = (int)$firstTasks[0]['judgetaskid'];
+        $secondTaskId = (int)$secondTasks[0]['judgetaskid'];
+        $judgingId = $this->judgingForTask($firstTaskId)->getJudgingid();
+
+        $this->updateJudging($firstTaskId, [
+            'compile_success' => 0,
+            'output_compile' => base64_encode('syntax error'),
+            'compile_metadata' => base64_encode('meta'),
+        ]);
+        $this->updateJudging($secondTaskId, [
+            'compile_success' => 0,
+            'output_compile' => base64_encode('syntax error'),
+            'compile_metadata' => base64_encode('meta'),
+        ], $secondHost);
+
+        $em = $this->freshEm();
+        self::assertSame(1, $this->judgedCount($judgingId), 'only the first judgehost to claim the compile error logs it');
+        self::assertNull($em->getRepository(Judging::class)->find($judgingId)->getInternalError());
+        self::assertTrue($em->getRepository(Judgehost::class)->findOneBy(['hostname' => self::HOSTNAME])->getEnabled());
+        self::assertTrue($em->getRepository(Judgehost::class)->findOneBy(['hostname' => $secondHost])->getEnabled());
     }
 
     public function testJudgingIsCompletedOnceEveryRunIsReported(): void
