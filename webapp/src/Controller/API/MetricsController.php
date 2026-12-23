@@ -195,7 +195,7 @@ class MetricsController extends AbstractFOSRestController
             $teams_logged_in_ui = 0;
             foreach ($teams as $t) {
                 foreach ($t->getUsers() as $user) {
-                    if ($user->getFirstLogin() != null) {
+                    if ($user->getLastLogin() != null) {
                         $teams_logged_in_ui++;
                         break;
                     }
