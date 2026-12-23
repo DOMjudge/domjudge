@@ -349,7 +349,11 @@ class DOMJudgeService implements ResetInterface
         if ($contest === null) {
             return $unreadClarifications;
         }
+        $hasStarted = $contest->getFreezeData()->started();
         foreach ($clarifications as $clar) {
+            if (!$hasStarted && $clar->getProblem() !== null) {
+                continue;
+            }
             if ($clar->getContest()->getCid() === $contest->getCid()) {
                 $unreadClarifications[] = [
                     'clarid' => $clar->getExternalid(),
