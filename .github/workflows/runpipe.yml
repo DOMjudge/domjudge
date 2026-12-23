@@ -32,4 +32,3 @@ jobs:
           judgehost_tmpdir: /tmp
           judgehost_judgedir: /tmp
         run: make test
-
