@@ -608,7 +608,19 @@ class DOMJudgeService implements ResetInterface
     public function alert(string $messageType, string $description = ''): void
     {
         $alert = $this->params->get('domjudge.libdir') . '/alert';
-        system(sprintf('%s %s %s &', $alert, escapeshellarg($messageType), escapeshellarg($description)));
+        $descriptors = [
+            0 => ['file', '/dev/null', 'r'],
+            1 => ['file', '/dev/null', 'w'],
+            2 => ['file', '/dev/null', 'w'],
+        ];
+        $proc = proc_open(
+            ['sh', '-c', '"$@" &', 'alert', $alert, $messageType, $description],
+            $descriptors,
+            $pipes
+        );
+        if (is_resource($proc)) {
+            proc_close($proc);
+        }
     }
 
     /**
