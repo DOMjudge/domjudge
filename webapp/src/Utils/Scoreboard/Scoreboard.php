@@ -155,7 +155,13 @@ class Scoreboard
         $this->scores = [];
         foreach ($this->teamsInDescendingOrder as $team) {
             $rankCacheForTeam = $teamToRankCache[$team->getTeamid()] ?? null;
-            $this->scores[$team->getTeamid()] = new TeamScore($team, $rankCacheForTeam, $this->restricted);
+            $teamScore = new TeamScore(
+                $team,
+                $rankCacheForTeam,
+                $this->restricted,
+                $this->contest->getScoreboardType() === ScoreboardType::ATCODER && $this->scoreIsInSeconds
+            );
+            $this->scores[$team->getTeamid()] = $teamScore;
         }
     }
 
@@ -396,7 +402,8 @@ class Scoreboard
      */
     public function getRuntimeAsScoreTiebreaker(): bool
     {
-        return $this->contest->getRuntimeAsScoreTiebreaker();
+        return $this->contest->getScoreboardType() === ScoreboardType::PASS_FAIL &&
+            $this->contest->getRuntimeAsScoreTiebreaker();
     }
 
     /**

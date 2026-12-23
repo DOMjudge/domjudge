@@ -2,6 +2,9 @@
 
 namespace App\Tests\Unit\Service;
 
+use App\Entity\Contest;
+use App\Entity\RankCache;
+use App\Entity\ScoreboardType;
 use App\Service\ScoreboardService;
 use Doctrine\Common\Collections\Order;
 use Exception;
@@ -151,6 +154,36 @@ class ScoreboardServiceTest extends KernelTestCase
         $teamA = ScoreboardService::getICPCScoreKey(7, 666, 420);
         $teamB = ScoreboardService::getICPCScoreKey(8, 666, 420);
         self::assertTrue($teamA < $teamB);
+    }
+
+    public function testAtcoderScoreKeyOrdering(): void
+    {
+        $betterPrimary = ScoreboardService::getAtCoderScoreKey(7, 79);
+        $worsePrimary = ScoreboardService::getAtCoderScoreKey(7, 80);
+        self::assertTrue($betterPrimary > $worsePrimary);
+
+        self::assertSame($worsePrimary, ScoreboardService::getAtCoderScoreKey(7, 80));
+
+        $moreSolved = ScoreboardService::getAtCoderScoreKey(8, 100);
+        self::assertTrue($moreSolved > $worsePrimary);
+    }
+
+    public function testAtcoderScoreKeyUsesEmptyKeyWhenNoProblemsAreSolved(): void
+    {
+        $contest = (new Contest())->setScoreboardType(ScoreboardType::ATCODER);
+
+        self::assertSame(
+            RankCache::EMPTY_SORT_KEY,
+            ScoreboardService::getScoreKey($contest, numPoints: 0, totalTime: 0)
+        );
+        self::assertSame(
+            RankCache::EMPTY_SORT_KEY,
+            ScoreboardService::getScoreKey($contest, numPoints: 7, totalTime: 79, numCorrect: 0)
+        );
+        self::assertSame(
+            ScoreboardService::getAtCoderScoreKey(7, 79),
+            ScoreboardService::getScoreKey($contest, numPoints: 7, totalTime: 79)
+        );
     }
 
     public function testRuntimeScoreKeyEqualTeams(): void

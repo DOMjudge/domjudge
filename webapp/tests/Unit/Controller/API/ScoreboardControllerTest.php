@@ -15,6 +15,7 @@ use App\Entity\Submission;
 use App\Entity\Team;
 use App\Entity\TeamAffiliation;
 use App\Entity\TeamCategory;
+use App\Entity\ScoreboardType;
 use App\Service\ScoreboardService;
 use Doctrine\ORM\EntityManagerInterface;
 use Generator;
@@ -167,6 +168,62 @@ class ScoreboardControllerTest extends BaseTestCase
         self::assertCount(1, $filteredFirst['rows']);
         self::assertSame('exteam', $filteredFirst['rows'][0]['team_id']);
         self::assertSame('gold-medal', $filteredFirst['rows'][0]['medal']);
+    }
+
+    public function testAtcoderScoreboardPayloadFields(): void
+    {
+        $this->loadFixture(SampleSubmissionsThreeTriesCorrectFixture::class);
+        $em = static::getContainer()->get(EntityManagerInterface::class);
+        $config = static::getContainer()->get('App\Service\ConfigurationService');
+        $eventLog = static::getContainer()->get('App\Service\EventLogService');
+        $dj = static::getContainer()->get('App\Service\DOMJudgeService');
+
+        $contest = $em->getRepository(Contest::class)->findOneBy(['shortname' => 'demo']);
+        self::assertNotNull($contest);
+        $contest
+            ->setScoreboardType(ScoreboardType::ATCODER)
+            ->setPenaltyTime(5)
+            ->setRuntimeAsScoreTiebreaker(true);
+        $contest->setIsLocked(false);
+
+        // Make the 3 fixture submissions deterministic: two wrong attempts before an accepted
+        // submission at 10:00. For AtCoder, score.time is the last accepted solve time and
+        // score.total_time is the AtCoder penalty (solve time + 2*5min wrong-submission penalty).
+        $baseTime = (float)$contest->getStarttime();
+        foreach ([60.0, 120.0, 600.0] as $index => $offset) {
+            $submissionId = $this->resolveReference(
+                SampleSubmissionsThreeTriesCorrectFixture::class . ':' . $index,
+                Submission::class
+            );
+            /** @var Submission $submission */
+            $submission = $em->getRepository(Submission::class)->find($submissionId);
+            $submission->setSubmittime($baseTime + $offset);
+        }
+        $em->flush();
+
+        $original = $config->get('score_in_seconds');
+        $config->saveChanges(['score_in_seconds' => true], $eventLog, $dj);
+
+        try {
+            static::getContainer()->get(ScoreboardService::class)->refreshCache($contest);
+            $contestId = $this->resolveEntityId(Contest::class, (string)$contest->getCid());
+            $scoreboard = $this->verifyApiJsonResponse('GET', "/contests/$contestId/scoreboard", 200, 'admin');
+
+            $row = array_values(array_filter($scoreboard['rows'], fn(array $row) => $row['team_id'] === 'exteam'))[0];
+            $solved = array_values(array_filter($row['problems'], fn(array $problem) => $problem['solved']));
+
+            self::assertSame(1, $row['score']['num_solved']);
+            self::assertSame('0:10:00', $row['score']['time']);
+            self::assertSame('0:20:00', $row['score']['total_time']);
+            self::assertArrayNotHasKey('total_runtime', $row['score']);
+
+            self::assertCount(1, $solved);
+            self::assertSame('0:10:00', $solved[0]['time']);
+            self::assertArrayNotHasKey('runtime', $solved[0]);
+            self::assertArrayNotHasKey('fastest_submission', $solved[0]);
+        } finally {
+            $config->saveChanges(['score_in_seconds' => $original], $eventLog, $dj);
+        }
     }
 
     public static function provideFilters(): Generator

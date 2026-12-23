@@ -51,7 +51,7 @@
                 </tr>
                 {{ _self.form_table_row(form.allowSubmit) }}
                 {{ _self.form_table_row(form.processBalloons) }}
-                {{ _self.form_table_row(form.runtimeAsScoreTiebreaker) }}
+                {{ _self.form_table_row(form.runtimeAsScoreTiebreaker, 'data-runtime-tiebreaker-field') }}
 
                 {{ _self.section_header('medal', 'Medals') }}
                 {{ _self.form_table_row(form.medalsEnabled) }}
@@ -296,15 +296,23 @@
             }
         });
 
-        function showHidePenaltyTime() {
-            if ($('#contest_scoreboardType').val() === 'pass-fail') {
-                $('[data-penalty-time-field]').show();
-            } else {
-                $('[data-penalty-time-field]').hide();
+        function updateScoringFields() {
+            var scoreboardType = $('#contest_scoreboardType').val();
+            var isPassFail = scoreboardType === 'pass-fail';
+            var isAtcoder = scoreboardType === 'atcoder';
+
+            $('[data-penalty-time-field]').toggle(isPassFail || isAtcoder);
+
+            // AtCoder uses penalty time, not runtime, as the tiebreaker.
+            var $runtimeTiebreaker = $('#contest_runtimeAsScoreTiebreaker');
+            $('[data-runtime-tiebreaker-field]').toggle(!isAtcoder);
+            $runtimeTiebreaker.prop('disabled', isAtcoder);
+            if ($runtimeTiebreaker.data('toggle')) {
+                $runtimeTiebreaker.bootstrapToggle(isAtcoder ? 'disable' : 'enable');
             }
         }
 
-        $('#contest_scoreboardType').on('change', showHidePenaltyTime);
-        showHidePenaltyTime();
+        $('#contest_scoreboardType').on('change', updateScoringFields);
+        updateScoringFields();
     });
 </script>

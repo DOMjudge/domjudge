@@ -3,9 +3,9 @@
 Scoring and scoreboard caching implementation
 =============================================
 
-DOMjudge supports two scoreboard types: *pass-fail* (ICPC-style) and
-*score* (IOI-style partial scoring). The scoreboard type is configured
-per contest.
+DOMjudge supports three scoreboard types: *pass-fail* (ICPC-style),
+*score* (IOI-style partial scoring), and *atcoder* (AtCoder-style).
+The scoreboard type is configured per contest.
 
 Pass-fail scoring (ICPC-style)
 ------------------------------
@@ -24,7 +24,35 @@ Key points:
   granularity instead.
 - If two teams have the same score, they are sorted by the time of their last accepted submission.
 
+The runtime tiebreaker applies only to pass-fail contests. As a compatibility
+change, existing IOI-style contests with this option enabled no longer display
+runtimes instead of solve times or highlight fastest submissions; the setting
+has no effect for those contests.
+
 .. _CCS specification: https://ccs-specs.icpc.io/draft/ccs#scoring
+
+AtCoder scoring
+---------------
+
+The ``atcoder`` scoreboard type also uses pass-fail problems and points for
+solved problems, but changes the penalty calculation. Teams are sorted by:
+
+1. Team category sort order.
+2. Total points for solved problems, descending.
+3. AtCoder penalty, ascending: the latest first-accepted solve time plus
+   wrong-submission penalties before each first acceptance and any team-level
+   penalty.
+
+Teams with the same score and AtCoder penalty share the same rank; DOMjudge
+does not apply an additional ranking tiebreaker. The AtCoder penalty used for
+ranking and display follows the ``score_in_seconds`` setting: seconds when
+enabled, or whole minutes rounded down otherwise. When disabled, penalties of
+10 minutes 1 second and 10 minutes 59 seconds both count as 10 minutes and
+tie, reducing the value of the AtCoder tiebreaker. AtCoder contests should
+enable ``score_in_seconds``. The runtime tiebreaker setting does not affect
+this ordering. In the API, ``score.time`` remains the latest first-accepted
+solve time, while ``score.total_time`` carries the AtCoder penalty.
+
 
 Partial scoring (IOI-style)
 ---------------------------

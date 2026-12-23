@@ -6,4 +6,5 @@ enum ScoreboardType: string
 {
     case PASS_FAIL = 'pass-fail';
     case SCORE     = 'score';
+    case ATCODER   = 'atcoder';
 }

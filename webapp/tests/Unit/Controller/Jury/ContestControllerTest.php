@@ -9,6 +9,7 @@ use App\Entity\Contest;
 use App\Entity\ContestProblemsetContent;
 use App\Entity\JudgeTask;
 use App\Entity\QueueTask;
+use App\Entity\ScoreboardType;
 use App\Entity\Team;
 use App\Service\ScoreboardService;
 use Doctrine\ORM\EntityManagerInterface;
@@ -853,5 +854,79 @@ class ContestControllerTest extends JuryControllerTestCase
         $this->client->submit($form);
         $this->checkStatusAndFollowRedirect();
         self::assertSame($initialSortKey, $fetchSortKey());
+    }
+
+    public function testChangingAtcoderSettingsRefreshesRankCache(): void
+    {
+        $this->roles = ['admin'];
+        $this->logOut();
+        $this->logIn();
+        $this->loadFixture(SampleSubmissionsThreeTriesCorrectFixture::class);
+
+        /** @var EntityManagerInterface $em */
+        $em = static::getContainer()->get(EntityManagerInterface::class);
+        /** @var ScoreboardService $scoreboardService */
+        $scoreboardService = static::getContainer()->get(ScoreboardService::class);
+
+        $contest = $em->getRepository(Contest::class)->findOneBy(['shortname' => 'demo']);
+        self::assertNotNull($contest);
+        $contest->setIsLocked(false);
+        $em->flush();
+        $scoreboardService->refreshCache($contest);
+
+        $team = $em->getRepository(Team::class)->findOneBy(['name' => 'Example teamname']);
+        self::assertNotNull($team);
+        $cid = $contest->getCid();
+        $contestId = $contest->getExternalid();
+        $teamId = $team->getTeamid();
+        $teamPenalty = $team->getPenalty();
+        $initialPenaltyTime = $contest->getPenaltyTime();
+        $fetchSortKey = static fn(): string => (string)$em->getConnection()->fetchOne(
+            'SELECT sort_key_restricted FROM rankcache WHERE cid = :cid AND teamid = :teamid',
+            ['cid' => $cid, 'teamid' => $teamId]
+        );
+        $scoreCacheCells = $em->getConnection()->fetchAllAssociative(
+            'SELECT cp.points, sc.submissions_restricted, sc.solvetime_restricted
+             FROM scorecache sc
+             JOIN contestproblem cp ON cp.cid = sc.cid AND cp.probid = sc.probid
+             WHERE sc.cid = :cid AND sc.teamid = :teamid AND sc.is_correct_restricted = 1',
+            ['cid' => $cid, 'teamid' => $teamId]
+        );
+        self::assertNotEmpty($scoreCacheCells);
+        self::assertGreaterThan(
+            1,
+            array_sum(array_map(static fn(array $cell): int => (int)$cell['submissions_restricted'], $scoreCacheCells))
+        );
+
+        $atCoderKey = static function (int $penaltyTime) use ($scoreCacheCells, $teamPenalty): string {
+            $numPoints = 0;
+            $latestCorrectTime = 0;
+            $wrongPenalty = 0;
+            foreach ($scoreCacheCells as $cell) {
+                $numPoints += (int)$cell['points'];
+                $latestCorrectTime = max($latestCorrectTime, (int)floor((float)$cell['solvetime_restricted'] / 60));
+                $wrongPenalty += ((int)$cell['submissions_restricted'] - 1) * $penaltyTime;
+            }
+            return ScoreboardService::getAtCoderScoreKey(
+                $numPoints,
+                $teamPenalty + $latestCorrectTime + $wrongPenalty
+            );
+        };
+
+        $this->verifyPageResponse('GET', "/jury/contests/$contestId/edit", 200);
+        $form = $this->getCurrentCrawler()->selectButton('Save')->form();
+        $scoreboardTypeField = $form['contest[scoreboardType]'];
+        self::assertInstanceOf(ChoiceFormField::class, $scoreboardTypeField);
+        $scoreboardTypeField->select(ScoreboardType::ATCODER->value);
+        $this->client->submit($form);
+        $this->checkStatusAndFollowRedirect();
+        self::assertSame($atCoderKey($initialPenaltyTime), $fetchSortKey());
+
+        $this->verifyPageResponse('GET', "/jury/contests/$contestId/edit", 200);
+        $form = $this->getCurrentCrawler()->selectButton('Save')->form();
+        $form['contest[penaltyTime]']->setValue('5');
+        $this->client->submit($form);
+        $this->checkStatusAndFollowRedirect();
+        self::assertSame($atCoderKey(5), $fetchSortKey());
     }
 }

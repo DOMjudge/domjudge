@@ -93,7 +93,7 @@
                         <td>{{ contest.scoreboardType.value }}</td>
                         <td></td>
                     </tr>
-                    {% if contest.scoreboardType == constant('App\\Entity\\ScoreboardType::PASS_FAIL') %}
+                    {% if contest.scoreboardType.value in ['pass-fail', 'atcoder'] %}
                         <tr>
                             <th>Penalty time</th>
                             <td>{{ contest.penaltyTime }} minutes</td>

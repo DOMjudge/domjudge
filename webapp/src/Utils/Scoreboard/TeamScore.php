@@ -14,9 +14,18 @@ class TeamScore
     public int $totalRuntime = 0;
     public string|float|null $score = RankCache::DEFAULT_SCORE;
 
-    public function __construct(public Team $team, public ?RankCache $rankCache, bool $restricted)
+    public function __construct(
+        public Team $team,
+        public ?RankCache $rankCache,
+        bool $restricted,
+        bool $atCoderScoreInSeconds
+    )
     {
         $this->totalTime = $team->getPenalty();
+        if ($this->rankCache === null && $atCoderScoreInSeconds) {
+            // Team penalties are stored in minutes; an AtCoder scoreboard in seconds uses seconds.
+            $this->totalTime *= 60;
+        }
         if ($this->rankCache) {
             // The cached total time already includes the team penalty.
             if ($restricted) {
