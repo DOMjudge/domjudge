@@ -17,6 +17,7 @@ use App\Service\AuthorizedUserService;
 use App\Service\ConfigurationService;
 use App\Service\DOMJudgeService;
 use App\Service\EventLogService;
+use App\Service\ScoreboardRenderCache;
 use App\Service\ScoreboardService;
 use App\Service\SubmissionService;
 use App\Utils\Utils;
@@ -75,7 +76,8 @@ class QueuetaskIntegrationTest extends KernelTestCase
 
         $this->scoreboardService = new ScoreboardService(
             $this->em, $dj, $this->config,
-            self::getContainer()->get(LoggerInterface::class)
+            self::getContainer()->get(LoggerInterface::class),
+            self::getContainer()->get(ScoreboardRenderCache::class)
         );
         $this->submissionService = new SubmissionService(
             $authService,
