@@ -18,6 +18,8 @@ use App\Service\DOMJudgeService;
 use App\Service\SubmissionService;
 use App\Tests\Unit\BaseTestCase;
 use Doctrine\ORM\EntityManagerInterface;
+use Generator;
+use PHPUnit\Framework\Attributes\DataProvider;
 use RuntimeException;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
@@ -237,6 +239,47 @@ class DOMJudgeServiceTest extends BaseTestCase
             $runs = $em->getRepository(JudgingRun::class)->findBy(['judgetaskid' => $task->getJudgetaskid()]);
             self::assertCount(1, $runs, 'each judge task needs exactly one judging run');
         }
+    }
+
+    /**
+     * Judgings from before judge tasks were introduced have judging runs but no judge tasks.
+     * Unblocking judge tasks must leave them alone.
+     */
+    #[DataProvider('provideLegacyJudging')]
+    public function testUnblockJudgeTasksSkipsLegacyJudgings(?string $result, bool $hasRuns, bool $expectJudgeTasks): void
+    {
+        $this->logIn();
+
+        $submission = $this->addSubmission();
+        $judgingId = $submission->getJudgings()->first()->getJudgingid();
+
+        $connection = $this->em()->getConnection();
+        if ($hasRuns) {
+            $connection->executeStatement('UPDATE judging_run SET judgetaskid = NULL WHERE judgingid = ?', [$judgingId]);
+        } else {
+            $connection->executeStatement('DELETE FROM judging_run WHERE judgingid = ?', [$judgingId]);
+        }
+        $connection->executeStatement('DELETE FROM queuetask WHERE judgingid = ?', [$judgingId]);
+        $connection->executeStatement('DELETE FROM judgetask WHERE jobid = ?', [$judgingId]);
+        if ($result !== null) {
+            $connection->executeStatement(
+                'UPDATE judging SET starttime = 1, endtime = 2, result = ? WHERE judgingid = ?',
+                [$result, $judgingId]
+            );
+        }
+
+        $this->dj->unblockJudgeTasks();
+
+        $judgeTasks = (int)$connection->fetchOne('SELECT COUNT(*) FROM judgetask WHERE jobid = ?', [$judgingId]);
+        self::assertSame($expectJudgeTasks, $judgeTasks > 0);
+    }
+
+    public static function provideLegacyJudging(): Generator
+    {
+        yield 'finished' => ['correct', true, false];
+        yield 'finished without runs' => ['compiler-error', false, false];
+        yield 'unfinished with runs' => [null, true, false];
+        yield 'not judged yet' => [null, false, true];
     }
 
     public function testWithAllRolesRestoresTokenOnException(): void

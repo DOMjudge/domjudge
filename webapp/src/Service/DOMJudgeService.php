@@ -1337,7 +1337,11 @@ class DOMJudgeService implements ResetInterface
             ->select('j')
             ->from(Judging::class, 'j')
             ->leftJoin(JudgeTask::class, 'jt', Join::WITH, 'j.judgingid = jt.jobid')
-            ->where('jt.jobid IS NULL');
+            ->leftJoin('j.runs', 'jr')
+            ->where('jt.jobid IS NULL')
+            // Judgings from before judge tasks were introduced can have finished or have runs without judge tasks.
+            ->andWhere('j.endtime IS NULL')
+            ->andWhere('jr.runid IS NULL');
     }
 
     public function unblockJudgeTasksForLanguage(int $langId): void
