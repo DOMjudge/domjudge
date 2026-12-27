@@ -573,6 +573,8 @@ class RejudgingController extends BaseController
                 'after'      => $formData['after'],
                 'referer'    => $request->headers->get('referer'),
                 'overshoot'  => $formData['overshoot'],
+                'auto_apply'      => $formData['auto_apply'],
+                'include_pending' => $formData['include_pending'],
             ];
             return $this->render('jury/rejudging_add.html.twig', [
                 'data'    => http_build_query($data),
@@ -588,8 +590,10 @@ class RejudgingController extends BaseController
             return $this->streamResponse($this->requestStack, function () use ($request, $progressReporter): void {
                 set_time_limit(0);
 
-                $reason = $request->request->get('reason');
-                $data   = $request->request->all();
+                $reason         = $request->request->get('reason');
+                $data           = $request->request->all();
+                $autoApply      = $request->request->getBoolean('auto_apply');
+                $includePending = $request->request->getBoolean('include_pending');
 
                 $queryBuilder = $this->rejudgingService->createJudgingsQueryBuilder()
                     ->andWhere('j.valid = 1');
@@ -642,9 +646,16 @@ class RejudgingController extends BaseController
                 /** @var string[] $verdicts */
                 $verdicts = $data['verdicts'] ?? [];
                 if (count($verdicts)) {
-                    $queryBuilder
-                        ->andWhere('j.result IN (:verdicts)')
-                        ->setParameter('verdicts', $verdicts);
+                    if ($includePending) {
+                        $queryBuilder
+                            ->andWhere('j.result IN (:verdicts) OR j.result IS NULL');
+                    } else {
+                        $queryBuilder
+                            ->andWhere('j.result IN (:verdicts)');
+                    }
+                    $queryBuilder->setParameter('verdicts', $verdicts);
+                } elseif (!$includePending) {
+                    $queryBuilder->andWhere('j.result IS NOT NULL');
                 }
                 $before = $data['before'] ?? null;
                 $after  = $data['after'] ?? null;
@@ -683,7 +694,7 @@ class RejudgingController extends BaseController
 
                 $skipped = [];
                 $res     = $this->rejudgingService->createRejudging(
-                    $reason, (int)$data['priority'], $judgings, false, (int)($data['repeat'] ?? 1), (int) ($data['overshoot'] ?? 0), null, $skipped, $progressReporter);
+                    $reason, (int)$data['priority'], $judgings, $autoApply, (int)($data['repeat'] ?? 1), (int) ($data['overshoot'] ?? 0), null, $skipped, $progressReporter);
                 $this->generateFlashMessagesForSkippedJudgings($skipped);
 
                 if ($res === null) {
