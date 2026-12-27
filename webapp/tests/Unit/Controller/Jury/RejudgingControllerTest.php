@@ -9,6 +9,7 @@ use App\Entity\Contest;
 use App\Entity\Executable;
 use App\Entity\ExecutableFile;
 use App\Entity\ImmutableExecutable;
+use App\Entity\JudgeTask;
 use App\Entity\Judging;
 use App\Entity\JudgingRun;
 use App\Entity\Problem;
@@ -21,6 +22,7 @@ use App\Tests\Unit\BaseTestCase;
 use App\Utils\Utils;
 use Doctrine\ORM\EntityManagerInterface;
 use Generator;
+use Symfony\Component\DomCrawler\Field\ChoiceFormField;
 use Symfony\Component\HttpFoundation\File\UploadedFile;
 
 class RejudgingControllerTest extends BaseTestCase
@@ -300,6 +302,201 @@ class RejudgingControllerTest extends BaseTestCase
             ['s' . $sub1->getExternalid() . '/tc' . $tcRank, '0.250s', '2', 'correct, wrong-answer'],
             ['s' . $sub2->getExternalid() . '/tc' . $tcRank, '0.100s', '2', 'timelimit'],
         ], $rows);
+    }
+
+    public function testAddRejudgingFormOptions(): void
+    {
+        $this->verifyPageResponse('GET', '/jury/rejudgings/add', 200);
+        self::assertSelectorExists('#rejudging_auto_apply:not([checked])');
+        self::assertSelectorExists('#rejudging_include_pending:not([checked])');
+
+        $form = $this->getCurrentCrawler()->selectButton('rejudging_save')->form();
+        $form['rejudging[reason]'] = 'Test options checked';
+        $autoApplyField = $form['rejudging[auto_apply]'];
+        $includePendingField = $form['rejudging[include_pending]'];
+        self::assertInstanceOf(ChoiceFormField::class, $autoApplyField);
+        self::assertInstanceOf(ChoiceFormField::class, $includePendingField);
+        $autoApplyField->tick();
+        $includePendingField->tick();
+        $this->client->submit($form);
+        self::assertResponseStatusCodeSame(200);
+        $checkedBody = $this->extractProgressBody($this->client->getInternalResponse()->getContent());
+        self::assertStringContainsString('auto_apply=1', $checkedBody);
+        self::assertStringContainsString('include_pending=1', $checkedBody);
+
+        $this->verifyPageResponse('GET', '/jury/rejudgings/add', 200);
+        $form = $this->getCurrentCrawler()->selectButton('rejudging_save')->form();
+        $form['rejudging[reason]'] = 'Test options unchecked';
+        $autoApplyField = $form['rejudging[auto_apply]'];
+        $includePendingField = $form['rejudging[include_pending]'];
+        self::assertInstanceOf(ChoiceFormField::class, $autoApplyField);
+        self::assertInstanceOf(ChoiceFormField::class, $includePendingField);
+        $autoApplyField->untick();
+        $includePendingField->untick();
+        $this->client->submit($form);
+        self::assertResponseStatusCodeSame(200);
+        $uncheckedBody = $this->extractProgressBody($this->client->getInternalResponse()->getContent());
+        self::assertStringContainsString('auto_apply=0', $uncheckedBody);
+        self::assertStringContainsString('include_pending=0', $uncheckedBody);
+    }
+
+    public function testAddRejudgingDefaultExcludesPendingAndDisablesAutoApply(): void
+    {
+        [$waSubmitId, $pendingSubmitId] = $this->createWaAndPendingSubmissions();
+
+        $rejudgingId = $this->submitAddRejudgingAjax([
+            'reason' => 'Default WA rejudging',
+            'priority' => JudgeTask::PRIORITY_DEFAULT,
+            'verdicts' => ['wrong-answer'],
+            'auto_apply' => 0,
+            'include_pending' => 0,
+        ]);
+
+        $em = static::getContainer()->get(EntityManagerInterface::class);
+        $em->clear();
+        $rejudging = $em->getRepository(Rejudging::class)->find($rejudgingId);
+        self::assertNotNull($rejudging);
+        self::assertFalse($rejudging->getAutoApply());
+        self::assertSame($rejudgingId, $this->getRejudgingOfSubmission($waSubmitId));
+        self::assertNull($this->getRejudgingOfSubmission($pendingSubmitId));
+    }
+
+    public function testAddRejudgingWithAutoApplyAndIncludePending(): void
+    {
+        [$waSubmitId, $pendingSubmitId] = $this->createWaAndPendingSubmissions();
+
+        $this->verifyPageResponse('GET', '/jury/rejudgings/add', 200);
+        $form = $this->getCurrentCrawler()->selectButton('rejudging_save')->form();
+        $form['rejudging[reason]'] = 'Auto apply with pending';
+        $autoApplyField = $form['rejudging[auto_apply]'];
+        $includePendingField = $form['rejudging[include_pending]'];
+        self::assertInstanceOf(ChoiceFormField::class, $autoApplyField);
+        self::assertInstanceOf(ChoiceFormField::class, $includePendingField);
+        $autoApplyField->tick();
+        $includePendingField->tick();
+        $this->client->submit($form);
+        self::assertResponseStatusCodeSame(200);
+
+        $body = $this->extractProgressBody($this->client->getInternalResponse()->getContent());
+        parse_str($body, $payload);
+
+        $rejudgingId = $this->submitAddRejudgingAjax($payload);
+
+        $em = static::getContainer()->get(EntityManagerInterface::class);
+        $em->clear();
+        $rejudging = $em->getRepository(Rejudging::class)->find($rejudgingId);
+        self::assertNotNull($rejudging);
+        self::assertTrue($rejudging->getAutoApply());
+        self::assertSame($rejudgingId, $this->getRejudgingOfSubmission($waSubmitId));
+        self::assertSame($rejudgingId, $this->getRejudgingOfSubmission($pendingSubmitId));
+    }
+
+    public function testAddRejudgingEmptyVerdictsRespectsIncludePending(): void
+    {
+        [$waSubmitId, $pendingSubmitId] = $this->createWaAndPendingSubmissions();
+
+        $rejudgingId = $this->submitAddRejudgingAjax([
+            'reason' => 'Empty verdicts exclude pending',
+            'priority' => JudgeTask::PRIORITY_DEFAULT,
+            'verdicts' => [],
+            'auto_apply' => 0,
+            'include_pending' => 0,
+        ]);
+
+        self::assertSame($rejudgingId, $this->getRejudgingOfSubmission($waSubmitId));
+        self::assertNull($this->getRejudgingOfSubmission($pendingSubmitId));
+    }
+
+    public function testAddRejudgingEmptyVerdictsIncludesPending(): void
+    {
+        [$waSubmitId, $pendingSubmitId] = $this->createWaAndPendingSubmissions();
+
+        $rejudgingId = $this->submitAddRejudgingAjax([
+            'reason' => 'Empty verdicts include pending',
+            'priority' => JudgeTask::PRIORITY_DEFAULT,
+            'verdicts' => [],
+            'auto_apply' => 0,
+            'include_pending' => 1,
+        ]);
+
+        self::assertSame($rejudgingId, $this->getRejudgingOfSubmission($waSubmitId));
+        self::assertSame($rejudgingId, $this->getRejudgingOfSubmission($pendingSubmitId));
+    }
+
+    /**
+     * @return array{0: int, 1: int}
+     */
+    private function createWaAndPendingSubmissions(): array
+    {
+        $em = static::getContainer()->get(EntityManagerInterface::class);
+        $submissionService = static::getContainer()->get(SubmissionService::class);
+        $team = $em->getRepository(Team::class)->findOneBy(['name' => 'DOMjudge']);
+        $problem = $em->getRepository(Problem::class)->findOneBy(['externalid' => 'hello']);
+        $contest = $em->getRepository(Contest::class)->findOneBy(['shortname' => 'demo']);
+
+        $waMessage = null;
+        $waSubmission = $submissionService->submitSolution(
+            $team,
+            null,
+            $problem,
+            $contest,
+            'c',
+            [new UploadedFile(__FILE__, 'wa.c', null, null, true)],
+            SubmissionSource::UNKNOWN,
+            null,
+            null,
+            null,
+            null,
+            null,
+            $waMessage
+        );
+        $waSubmission->getJudgings()->first()->setResult('wrong-answer');
+        $waSubmitId = $waSubmission->getSubmitid();
+        $em->flush();
+
+        // Reload entities because EventLogService::log() clears the entity manager.
+        $team = $em->getRepository(Team::class)->findOneBy(['name' => 'DOMjudge']);
+        $problem = $em->getRepository(Problem::class)->findOneBy(['externalid' => 'hello']);
+        $contest = $em->getRepository(Contest::class)->findOneBy(['shortname' => 'demo']);
+
+        $pendingMessage = null;
+        $pendingSubmission = $submissionService->submitSolution(
+            $team,
+            null,
+            $problem,
+            $contest,
+            'c',
+            [new UploadedFile(__FILE__, 'pending.c', null, null, true)],
+            SubmissionSource::UNKNOWN,
+            null,
+            null,
+            null,
+            null,
+            null,
+            $pendingMessage
+        );
+
+        return [$waSubmitId, $pendingSubmission->getSubmitid()];
+    }
+
+    private function extractProgressBody(string $html): string
+    {
+        self::assertSame(1, preg_match("/body:\s*'([^']*)'/", $html, $matches));
+        return $matches[1];
+    }
+
+    /**
+     * @param array<string|int, mixed> $payload
+     */
+    private function submitAddRejudgingAjax(array $payload): int
+    {
+        $this->client->xmlHttpRequest('POST', '/jury/rejudgings/add', $payload);
+        $output = $this->client->getInternalResponse()->getContent();
+        $lines = explode("\n", rtrim($output, "\n"));
+        $lastChunk = json_decode($lines[array_key_last($lines)], true, 512, JSON_THROW_ON_ERROR);
+        self::assertSame(1, preg_match('#^/jury/rejudgings/(\d+)$#', $lastChunk['redirect'] ?? '', $matches));
+
+        return (int)$matches[1];
     }
 
     /**

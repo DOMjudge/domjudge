@@ -13,6 +13,7 @@ use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\ORM\EntityRepository;
 use Symfony\Bridge\Doctrine\Form\Type\EntityType;
 use Symfony\Component\Form\AbstractType;
+use Symfony\Component\Form\Extension\Core\Type\CheckboxType;
 use Symfony\Component\Form\Extension\Core\Type\ChoiceType;
 use Symfony\Component\Form\Extension\Core\Type\IntegerType;
 use Symfony\Component\Form\Extension\Core\Type\SubmitType;
@@ -119,6 +120,10 @@ class RejudgingType extends AbstractType
             'required' => false,
             'choices' => array_combine($verdicts, $verdicts),
         ]);
+        $builder->add('include_pending', CheckboxType::class, [
+            'label' => 'Include pending submissions',
+            'required' => false,
+        ]);
         $relativeTimeConstraints = [
             new Regex(
                 pattern: '/^[+-][0-9]+:[0-9]{2}(:[0-9]{2}(\.[0-9]{0,6})?)?$/',
@@ -142,6 +147,10 @@ class RejudgingType extends AbstractType
             'required' => false,
             'attr' => ['min' => 0, 'max' => 999],
             'help' => 'in seconds',
+        ]);
+        $builder->add('auto_apply', CheckboxType::class, [
+            'label' => 'Automatically apply judging(s) when ready',
+            'required' => false,
         ]);
 
         $builder->add('save', SubmitType::class, [
