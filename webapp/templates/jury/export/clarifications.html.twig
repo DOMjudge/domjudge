@@ -44,8 +44,10 @@
                         {% endif %}
                     </td>
                     <td>
-                        {% if clarification.problem %}
+                        {% if clarification.problem and problems[clarification.problem.probid] is defined %}
                             {{ problems[clarification.problem.probid].shortName }}: {{ clarification.problem.name }}
+                        {% elseif clarification.problem %}
+                            {{ clarification.problem.name }}
                         {% elseif clarification.category and categories[clarification.category] is defined %}
                             {{ categories[clarification.category] }}
                         {% else %}
