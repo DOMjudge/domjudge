@@ -28,7 +28,7 @@ class PreviousSubmissionTestcaseRunsFixture extends AbstractTestDataFixture
 
         /** @var ContestProblem $contestProblem */
         $contestProblem = $contest->getProblems()
-            ->filter(fn (ContestProblem $problem) => $problem->getShortname() === 'A')
+            ->filter(fn (ContestProblem $problem): bool => $problem->getShortname() === 'A')
             ->first();
         /** @var Testcase $testcase */
         $testcase = $contestProblem->getProblem()->getTestcases()->first();

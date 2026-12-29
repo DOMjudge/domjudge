@@ -189,7 +189,7 @@ class SubmissionController extends BaseController
 
         // Determine filename — find the contest problem for the current contest
         $contestProblem = $problem->getContestProblems()->filter(
-            fn($cp) => $cp->getContest() === $contest
+            fn($cp): bool => $cp->getContest() === $contest
         )->first();
         $extensions = $language->getExtensions();
         $extension = $extensions[0] ?? 'txt';

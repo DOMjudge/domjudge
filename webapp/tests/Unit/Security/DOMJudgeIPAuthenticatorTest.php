@@ -78,7 +78,7 @@ class DOMJudgeIPAuthenticatorTest extends TestCase
     {
         $this->config
             ->method('get')
-            ->willReturnCallback(fn(string $name) => match ($name) {
+            ->willReturnCallback(fn(string $name): array|bool|null => match ($name) {
                 'auth_methods' => $authMethods,
                 'ip_autologin' => $ipAutologin,
                 default        => null,

@@ -126,7 +126,7 @@ class TeamController extends BaseController
             $teamdata    = [];
             $teamactions = [];
 
-            $this->addEntityCheckbox($teamdata, $t, $t->getExternalid(), 'team-checkbox', fn(Team $team) => !$team->isLocked());
+            $this->addEntityCheckbox($teamdata, $t, $t->getExternalid(), 'team-checkbox', fn(Team $team): bool => !$team->isLocked());
 
             // Get whatever fields we can from the team object itself.
             foreach ($table_fields as $k => $v) {
@@ -391,7 +391,7 @@ class TeamController extends BaseController
             'externalid',
             'jury_teams',
             'No teams could be deleted (they might be in a locked contest).',
-            fn(Team $team) => !$team->isLocked()
+            fn(Team $team): bool => !$team->isLocked()
         );
     }
 

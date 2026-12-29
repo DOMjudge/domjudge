@@ -457,7 +457,7 @@ class ScoringScoreboardIntegrationTest extends KernelTestCase
         ]);
         $this->ss->calculateScoreRow($this->contest, $this->teams[2], $this->problems[0]);
 
-        $testTeamIds = array_map(static fn(Team $t) => $t->getTeamid(), $this->teams);
+        $testTeamIds = array_map(static fn(Team $t): ?int => $t->getTeamid(), $this->teams);
 
         // Public scoreboard: teams 0 and 1 have no rankcache row while team 2 has a 0-score
         // public rankcache row; all three must tie at rank 1 in alphabetical order.

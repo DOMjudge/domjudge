@@ -1178,7 +1178,7 @@ EOF;
             self::assertEquals($data['label'], $team->getLabel());
             self::assertEquals($data['location'], $team->getLocation());
             self::assertEquals($data['name'], $team->getName());
-            $categoryIds = $team->getCategories()->map(fn(TeamCategory $category) => $category->getExternalid())->toArray();
+            $categoryIds = $team->getCategories()->map(fn(TeamCategory $category): ?string => $category->getExternalid())->toArray();
             self::assertEqualsCanonicalizing($data['categories'], $categoryIds);
             self::assertEquals($data['affiliation'], $team->getAffiliation()->getExternalid());
         }

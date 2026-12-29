@@ -5,6 +5,7 @@ use Rector\Config\RectorConfig;
 use Rector\Php74\Rector\Closure\ClosureToArrowFunctionRector;
 use Rector\Php81\Rector\FuncCall\NullToStrictStringFuncCallArgRector;
 use Rector\Renaming\Rector\FuncCall\RenameFunctionRector;
+use Rector\TypeDeclaration\Rector\ArrowFunction\AddArrowFunctionReturnTypeRector;
 
 return RectorConfig::configure()
     ->withPaths([
@@ -16,6 +17,9 @@ return RectorConfig::configure()
     ])
     ->withPhpSets(php82: true)
     ->withComposerBased(twig: true, doctrine: true, phpunit: true, symfony: true)
+    ->withRules([
+        AddArrowFunctionReturnTypeRector::class,
+    ])
     ->withSkip([
         NullToStrictStringFuncCallArgRector::class,
         RenameFunctionRector::class,

@@ -87,7 +87,7 @@ class ScoreboardControllerTest extends BaseTestCase
 
         $contestId = $this->resolveEntityId(Contest::class, (string)$contest->getCid());
         $scoreboard = $this->verifyApiJsonResponse('GET', "/contests/$contestId/scoreboard", 200, 'admin');
-        $row = array_values(array_filter($scoreboard['rows'], fn(array $row) => $row['team_id'] === 'exteam'))[0];
+        $row = array_values(array_filter($scoreboard['rows'], fn(array $row): bool => $row['team_id'] === 'exteam'))[0];
         $solved = array_values(array_filter($row['problems'], fn(array $problem) => $problem['solved']));
 
         self::assertSame(1, $row['score']['num_solved']);

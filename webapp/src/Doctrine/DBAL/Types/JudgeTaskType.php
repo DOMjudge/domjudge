@@ -23,7 +23,7 @@ class JudgeTaskType extends Type
     public function getSQLDeclaration(array $column, AbstractPlatform $platform): string
     {
         $statuses = implode(', ', array_map(
-            fn(string $status) => sprintf("'%s'", $status),
+            fn(string $status): string => sprintf("'%s'", $status),
             self::ALL_TYPES
         ));
         return sprintf("ENUM(%s)", $statuses);

@@ -191,7 +191,7 @@ class JudgehostController extends AbstractFOSRestController
             $this->giveBackJudging($judging->getJudgingid(), $judgehost);
         }
 
-        return array_map(fn(Judging $judging) => [
+        return array_map(fn(Judging $judging): array => [
             'jobid' => $judging->getJudgingid(),
             'submitid' => $judging->getSubmission()->getExternalid(),
         ], $judgings);

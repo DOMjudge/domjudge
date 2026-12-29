@@ -116,7 +116,7 @@ class JuryMiscController extends BaseController
                 ->getQuery()->setParameter(1, '%' . $q . '%')
                 ->getResult();
 
-            $results = array_map(fn(array $location) => [
+            $results = array_map(fn(array $location): array => [
                 'id' => $location['location'],
                 'text' => $location['location']
             ], $locations);

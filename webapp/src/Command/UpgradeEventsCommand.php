@@ -38,7 +38,7 @@ readonly class UpgradeEventsCommand
         if ($version === null) {
             $style->error(sprintf(
                 'Unknown version, use one of: %s',
-                implode(', ', array_map(fn(CcsApiVersion $version) => $version->value, CcsApiVersion::cases()))
+                implode(', ', array_map(fn(CcsApiVersion $version): string => $version->value, CcsApiVersion::cases()))
             ));
             return Command::FAILURE;
         }

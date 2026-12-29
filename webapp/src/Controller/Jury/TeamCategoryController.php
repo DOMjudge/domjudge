@@ -184,7 +184,7 @@ class TeamCategoryController extends BaseController
             // Also emit an update event for all teams of the category, since the hidden property might have changed
             $teams = $teamCategory->getTeams();
             if (!$teams->isEmpty()) {
-                $teamIds = array_map(fn(Team $team) => $team->getTeamid(), $teams->toArray());
+                $teamIds = array_map(fn(Team $team): ?int => $team->getTeamid(), $teams->toArray());
                 foreach ($this->contestsForEntity($teamCategory) as $contest) {
                     $this->eventLogService->log(
                         'teams',

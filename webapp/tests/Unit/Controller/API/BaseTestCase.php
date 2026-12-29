@@ -285,7 +285,7 @@ abstract class BaseTestCase extends BaseBaseTestCase
         }
 
         $expectedObjectIds = array_map(
-            fn($id) => $this->resolveReference($id),
+            fn($id): int|string => $this->resolveReference($id),
             array_keys($this->expectedObjects)
         );
         $ids = [...$expectedObjectIds, ...$this->expectedAbsent];

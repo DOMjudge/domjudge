@@ -268,7 +268,7 @@ class PublicController extends BaseController
             string $probId,
             Contest $contest,
             ContestProblem $contestProblem
-        ) => $this->dj->getAttachmentStreamedResponse($contestProblem, $attachmentId));
+        ): StreamedResponse => $this->dj->getAttachmentStreamedResponse($contestProblem, $attachmentId));
     }
 
     #[Route(path: '/{probId}/samples.zip', name: 'public_problem_sample_zip')]

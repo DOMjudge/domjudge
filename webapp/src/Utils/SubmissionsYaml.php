@@ -142,10 +142,10 @@ class SubmissionsYaml
                         is_array($value) ? array_values($value) : [$value]
                     );
                     $unknown = array_filter($verdicts,
-                        fn($verdict) => !is_string($verdict) || !isset(self::VERDICTS[$verdict]));
+                        fn($verdict): bool => !is_string($verdict) || !isset(self::VERDICTS[$verdict]));
                     if (!empty($unknown)) {
                         $messages['danger'][] = sprintf("Ignoring %s for '%s' in submissions/submissions.yaml: unknown verdict(s) %s.",
-                            $key, $pattern, implode(', ', array_map(fn($verdict) => json_encode($verdict), $unknown)));
+                            $key, $pattern, implode(', ', array_map(fn($verdict): string|false => json_encode($verdict), $unknown)));
                         break;
                     }
                     $rule[$key] = $verdicts;
@@ -205,7 +205,7 @@ class SubmissionsYaml
      */
     private static function finalVerdicts(array $rule): ?array
     {
-        $isSet = fn(?array $verdicts) => $verdicts !== null;
+        $isSet = fn(?array $verdicts): bool => $verdicts !== null;
         $permittedSets = array_filter([$rule['permitted'] ?? null, $rule['permitted_for_time_limit'] ?? null], $isSet);
         $requiredSets = array_filter([$rule['required'] ?? null, $rule['required_for_time_limit'] ?? null], $isSet);
         if (empty($permittedSets) && empty($requiredSets)) {

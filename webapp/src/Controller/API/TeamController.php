@@ -374,7 +374,7 @@ class TeamController extends AbstractRestController
             'icpc_id' => $team->getIcpcId(),
             'label' => $team->getLabel(),
             'group_ids' => array_map(
-                fn(TeamCategory $category) => $category->getExternalid(),
+                fn(TeamCategory $category): ?string => $category->getExternalid(),
                 $team->getCategories()->toArray()
             ),
             'name' => $team->getName(),

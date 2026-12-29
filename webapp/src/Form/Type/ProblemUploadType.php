@@ -18,7 +18,7 @@ class ProblemUploadType extends AbstractType
             'required' => false,
             'placeholder' => 'Do not add / update contest data',
             'choice_value' => 'externalid',
-            'choice_label' => fn(Contest $contest) => sprintf(
+            'choice_label' => fn(Contest $contest): string => sprintf(
                 '%s: %s - %s', $contest->getExternalid(), $contest->getShortname(), $contest->getName()
             ),
         ]);

@@ -34,7 +34,7 @@ class RejudgingFirstToSolveFixture extends AbstractTestDataFixture
         ];
 
         $language = $manager->getRepository(Language::class)->findByExternalId('cpp');
-        $problem = $contest->getProblems()->filter(fn(ContestProblem $problem) => $problem->getShortname() === 'A')->first();
+        $problem = $contest->getProblems()->filter(fn(ContestProblem $problem): bool => $problem->getShortname() === 'A')->first();
 
         foreach ($submissionData as $submissionItem) {
             $submission = (new Submission())

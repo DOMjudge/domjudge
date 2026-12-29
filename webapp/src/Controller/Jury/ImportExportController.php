@@ -331,7 +331,7 @@ class ImportExportController extends BaseController
             echo sprintf("%s\t%s\n", $tsvType, $version);
             foreach ($data as $row) {
                 // Utils::toTsvFields handles escaping of reserved characters.
-                echo implode("\t", array_map(fn($field) => Utils::toTsvField((string)$field), $row)) . "\n";
+                echo implode("\t", array_map(fn($field): string => Utils::toTsvField((string)$field), $row)) . "\n";
             }
         });
         $filename = sprintf('%s.tsv', $type);
@@ -452,7 +452,7 @@ class ImportExportController extends BaseController
             }
         }
 
-        usort($regionWinners, fn($a, $b) => $a['group'] <=> $b['group']);
+        usort($regionWinners, fn($a, $b): int => $a['group'] <=> $b['group']);
 
         $collator = new Collator('en_US');
         $collator->sort($honorable);

@@ -15,7 +15,7 @@ class ContestExportType extends AbstractType
         $builder->add('contest', EntityType::class, [
             'class' => Contest::class,
             'choice_value' => 'externalid',
-            'choice_label' => fn(Contest $contest) => sprintf(
+            'choice_label' => fn(Contest $contest): string => sprintf(
                 '%s: %s - %s', $contest->getExternalid(), $contest->getShortname(), $contest->getName()
             ),
         ]);

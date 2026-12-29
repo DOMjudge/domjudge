@@ -69,7 +69,7 @@ trait ScoreboardSubmissionsTrait
             throw $this->createNotFoundException('Submissions are not visible');
         }
 
-        $teamIds = array_map(fn(Team $team) => $team->getTeamid(), $scoreboard->getTeamsInDescendingOrder());
+        $teamIds = array_map(fn(Team $team): ?int => $team->getTeamid(), $scoreboard->getTeamsInDescendingOrder());
 
         /** @var Submission[] $submissions */
         $submissions = $this->submissionService->getSubmissionList(

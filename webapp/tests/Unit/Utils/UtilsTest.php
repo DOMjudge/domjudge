@@ -1162,7 +1162,7 @@ part.";
     {
         $input = ['a' => 10, 'b' => 5];
         $expectedOutput = [101030 => 10, 5515 => 5];
-        $tripled = static fn($item) => strval($item) . strval($item) . strval($item * 3);
+        $tripled = static fn($item): string => strval($item) . strval($item) . strval($item * 3);
         self::assertEquals($expectedOutput, Utils::reindex($input, $tripled));
     }
 
@@ -1173,7 +1173,7 @@ part.";
     {
         $input = ['a' => 'A', 'b' => 'B'];
         $expectedOutput = ['AA' => 'A', 'BB' => 'B'];
-        $stringDouble = static fn($item) => strval($item) . strval($item);
+        $stringDouble = static fn($item): string => strval($item) . strval($item);
         self::assertEquals($expectedOutput, Utils::reindex($input, $stringDouble));
     }
 

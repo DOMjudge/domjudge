@@ -293,7 +293,7 @@ class RejudgingControllerTest extends BaseTestCase
         $tcRank = $testcase->getRank();
         $rows = $this->client->getCrawler()
             ->filter('h3:contains("Runtime spread") + table tr')
-            ->each(fn($tr) => $tr->filter('td')->each(fn($td) => trim($td->text())));
+            ->each(fn($tr) => $tr->filter('td')->each(fn($td): string => trim($td->text())));
 
         self::assertSame([
             [],

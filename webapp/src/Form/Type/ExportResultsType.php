@@ -40,14 +40,14 @@ class ExportResultsType extends AbstractType
         $builder->add('sortorder', ChoiceType::class, [
             'choices' => $sortOrders,
             'group_by' => null,
-            'choice_label' => fn(stdClass $sortOrder) => sprintf(
+            'choice_label' => fn(stdClass $sortOrder): string => sprintf(
                 '%d with %d %s',
                 $sortOrder->sort_order,
                 count($sortOrder->categories),
                 count($sortOrder->categories) === 1 ? 'category' : 'categories',
             ),
             'choice_value' => 'sort_order',
-            'choice_attr' => fn(stdClass $sortOrder) => [
+            'choice_attr' => fn(stdClass $sortOrder): array => [
                 'data-categories' => json_encode($sortOrder->categories),
             ],
             'label' => 'Sort order',

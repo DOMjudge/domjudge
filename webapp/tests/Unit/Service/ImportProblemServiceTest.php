@@ -676,7 +676,7 @@ YAML;
 
     public static function provideExpectedResults(): Generator
     {
-        $annotate = fn(?array $results, ?string $score = null) => ['results' => $results, 'score' => $score];
+        $annotate = fn(?array $results, ?string $score = null): array => ['results' => $results, 'score' => $score];
         yield 'no annotation' => [null, ['RUN-ERROR', 'TIMELIMIT'], ['RUN-ERROR', 'TIMELIMIT'], null];
         yield 'invalid annotation' => [false, ['CORRECT'], ['CORRECT'], null];
         yield 'no annotation, unknown directory' => [null, null, ['DIR'], null];

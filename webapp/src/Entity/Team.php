@@ -588,7 +588,7 @@ class Team extends BaseApiEntity implements
     #[Serializer\Type('array<string>')]
     public function getGroupIds(): array
     {
-        return $this->categories->map(fn(TeamCategory $category) => $category->getExternalid())->toArray();
+        return $this->categories->map(fn(TeamCategory $category): ?string => $category->getExternalid())->toArray();
     }
 
     #[OA\Property(nullable: true)]
@@ -731,7 +731,7 @@ class Team extends BaseApiEntity implements
 
     public function getCategoryOfType(int $type): ?TeamCategory
     {
-        return $this->categories->findFirst(fn(int $key, TeamCategory $category) => $category->hasType($type));
+        return $this->categories->findFirst(fn(int $key, TeamCategory $category): bool => $category->hasType($type));
     }
 
     /**
@@ -739,7 +739,7 @@ class Team extends BaseApiEntity implements
      */
     public function getCategoriesOfType(int $type): Collection
     {
-        return $this->categories->filter(fn(TeamCategory $category) => $category->hasType($type));
+        return $this->categories->filter(fn(TeamCategory $category): bool => $category->hasType($type));
     }
 
     public function getScoringCategory(): ?TeamCategory

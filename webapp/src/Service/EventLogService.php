@@ -276,7 +276,7 @@ class EventLogService
                 $expectedEvents = 0;
                 foreach ($dataIds as $dataId) {
                     $contests        = $this->dj->getCurrentContests($dataId);
-                    $contestIdsForId = array_map(fn(Contest $contest) => $contest->getCid(), $contests);
+                    $contestIdsForId = array_map(fn(Contest $contest): ?int => $contest->getCid(), $contests);
                     $expectedEvents  += count($contestIdsForId);
                     $contestIds      = array_unique(array_merge($contestIds, $contestIdsForId));
                 }
@@ -290,7 +290,7 @@ class EventLogService
                 $contestId = $contestIds[0];
             } else {
                 $contests       = $this->dj->getCurrentContests();
-                $contestIds     = array_map(fn(Contest $contest) => $contest->getCid(), $contests);
+                $contestIds     = array_map(fn(Contest $contest): ?int => $contest->getCid(), $contests);
                 $expectedEvents = count($dataIds) * count($contestIds);
             }
         }
@@ -302,7 +302,7 @@ class EventLogService
 
         // Generate JSON content if not set, for deletes this is only the ID.
         if ($action === self::ACTION_DELETE) {
-            $json = array_map(fn($id) => ['id' => (string)$id], $ids);
+            $json = array_map(fn($id): array => ['id' => (string)$id], $ids);
         } elseif ($json === null) {
             $url = $type === 'contests' ? '' : ('/' . $type);
 
@@ -445,7 +445,7 @@ class EventLogService
 
         // First, remove all times that are still null or will happen in the future,
         // as we do not need to check them.
-        $states = array_filter($states, fn($time) => $time !== null && Utils::now() >= $time);
+        $states = array_filter($states, fn($time): bool => $time !== null && Utils::now() >= $time);
 
         // Now sort the remaining times in increasing order,
         // as that is the order in which we want to add the events.
@@ -779,7 +779,7 @@ class EventLogService
      */
     protected function getExistingEvents(array $events): array
     {
-        $endpointIds = array_map(fn(Event $event) => $event->getEndpointid(), $events);
+        $endpointIds = array_map(fn(Event $event): string => $event->getEndpointid(), $events);
         /** @var Event[] $events */
         $events = $this->em->createQueryBuilder()
             ->from(Event::class, 'e', 'e.endpointid')
@@ -800,7 +800,7 @@ class EventLogService
             ->getQuery()
             ->getResult();
 
-        return array_filter($events, fn(Event $event) => $event->getAction() !== self::ACTION_DELETE);
+        return array_filter($events, fn(Event $event): bool => $event->getAction() !== self::ACTION_DELETE);
     }
 
     /**
