@@ -120,7 +120,7 @@ class TeamAffiliationControllerTest extends JuryControllerTestCase
         $this->verifyPageResponse('GET', static::$baseUrl, 200);
     }
 
-    protected function helperProvideTranslateAddEntity(array $entity, array $expected): array
+    protected static function helperProvideTranslateAddEntity(array $entity, array $expected): array
     {
         $config = static::getContainer()->get(ConfigurationService::class);
         $showFlags = $config->get('show_flags');

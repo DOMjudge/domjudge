@@ -324,7 +324,7 @@ class ContestControllerTest extends JuryControllerTestCase
                                                                                                                         'lazyEvalResults' => '0']], 'name' => 'No known problem']],
                                                           'Only letters, numbers, dashes, underscores and dots are allowed.' => [['shortname' => '"quoted"']]];
 
-    protected function helperProvideTranslateAddEntity(array $entity, array $expected): array
+    protected static function helperProvideTranslateAddEntity(array $entity, array $expected): array
     {
         return [$entity, $expected];
     }

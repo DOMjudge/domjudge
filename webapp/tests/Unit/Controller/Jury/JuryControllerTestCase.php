@@ -336,7 +336,7 @@ abstract class JuryControllerTestCase extends BaseTestCase
         if (static::$add === '' || empty(static::$addEntities)) {
             static::markTestSkipped('No add entities defined.');
         }
-        [$element] = $this->helperProvideTranslateAddEntity(...$this->helperProvideMergeAddEntity(static::$addEntities[0]));
+        [$element] = static::helperProvideTranslateAddEntity(...static::helperProvideMergeAddEntity(static::$addEntities[0]));
         $this->verifyPageResponse('GET', static::$baseUrl, 200);
         $this->helperSubmitFields($element, withCsrfToken: false);
         self::assertFalse($this->client->getResponse()->isRedirect());
@@ -472,7 +472,7 @@ abstract class JuryControllerTestCase extends BaseTestCase
         }
     }
 
-    public function provideAddCorrectEntities(): Generator
+    public static function provideAddCorrectEntities(): Generator
     {
         $entities = static::$addEntities;
         if (empty($entities)) {
@@ -480,13 +480,13 @@ abstract class JuryControllerTestCase extends BaseTestCase
             return;
         }
         foreach ($entities as $element) {
-            [$combinedValues, $element] = $this->helperProvideMergeAddEntity($element);
-            [$combinedValues, $element] = $this->helperProvideTranslateAddEntity($combinedValues, $element);
+            [$combinedValues, $element] = static::helperProvideMergeAddEntity($element);
+            [$combinedValues, $element] = static::helperProvideTranslateAddEntity($combinedValues, $element);
             yield [$combinedValues, $element];
         }
     }
 
-    public function provideAddFailureEntities(): Generator
+    public static function provideAddFailureEntities(): Generator
     {
         $entities = static::$addEntitiesFailure;
         if (empty($entities)) {
@@ -495,14 +495,14 @@ abstract class JuryControllerTestCase extends BaseTestCase
         }
         foreach ($entities as $message => $elementList) {
             foreach ($elementList as $element) {
-                [$entity, $expected] = $this->helperProvideMergeAddEntity($element);
-                [$entity, $dropped] = $this->helperProvideTranslateAddEntity($entity, $expected);
+                [$entity, $expected] = static::helperProvideMergeAddEntity($element);
+                [$entity, $dropped] = static::helperProvideTranslateAddEntity($entity, $expected);
                 yield [$entity, $message];
             }
         }
     }
 
-    protected function helperProvideMergeAddEntity(array $overWriteValues): array
+    protected static function helperProvideMergeAddEntity(array $overWriteValues): array
     {
         $combinedValues = [];
         // First fill with default values, the 0th item of the array
@@ -515,12 +515,12 @@ abstract class JuryControllerTestCase extends BaseTestCase
         return [$combinedValues, $overWriteValues];
     }
 
-    protected function helperProvideTranslateAddEntity(array $entity, array $expected): array
+    protected static function helperProvideTranslateAddEntity(array $entity, array $expected): array
     {
         return [$entity, $expected];
     }
 
-    public function helperProvideMergeEditEntity(array $element): array
+    public static function helperProvideMergeEditEntity(array $element): array
     {
         $formdataKeys = [];
         $formdataValues = [];
@@ -537,19 +537,19 @@ abstract class JuryControllerTestCase extends BaseTestCase
         return [$formdataKeys, $formdataValues];
     }
 
-    public function provideEditCorrectEntities(): Generator
+    public static function provideEditCorrectEntities(): Generator
     {
         if (empty(static::$addEntities)) {
             yield [[], []];
             return;
         }
         foreach (static::$addEntities as $element) {
-            [$formdataKeys, $formdataValues] = $this->helperProvideMergeEditEntity($element);
+            [$formdataKeys, $formdataValues] = static::helperProvideMergeEditEntity($element);
             yield [$formdataKeys, $formdataValues];
         }
     }
 
-    public function provideEditFailureEntities(): Generator
+    public static function provideEditFailureEntities(): Generator
     {
         /* The first key in the array:
            [$message => [[$offending_key => $offending_value, $other_key => $other_values...]]]
@@ -564,7 +564,7 @@ abstract class JuryControllerTestCase extends BaseTestCase
                 if (key_exists('externalid', $element)) {
                     continue;
                 }
-                [$formdataKeys, $formdataValues] = $this->helperProvideMergeEditEntity($element);
+                [$formdataKeys, $formdataValues] = static::helperProvideMergeEditEntity($element);
                 yield [$formdataKeys, $formdataValues, $message];
                 $yielded = true;
             }

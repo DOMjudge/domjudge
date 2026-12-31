@@ -48,13 +48,14 @@ class JudgehostControllerTest extends BaseTestCase
         static::markTestSkipped(static::$skipMessageIDs);
     }
 
-    public function provideSingle(): Generator
+    public static function provideSingle(): Generator
     {
-        if (empty($this->expectedObjects)) {
+        $expectedObjects = get_class_vars(static::class)['expectedObjects'];
+        if (empty($expectedObjects)) {
             yield [0, []];
             return;
         }
-        foreach ($this->expectedObjects as $expectedProperties) {
+        foreach ($expectedObjects as $expectedProperties) {
             yield [$expectedProperties['hostname'], $expectedProperties];
         }
     }

@@ -75,7 +75,7 @@ class LanguagesControllerTest extends JuryControllerTestCase
                                                                                                ['timeFactor' => '-.1']],
                                                           'This value should not be blank.' => [['name' => '']]];
 
-    public function helperProvideTranslateAddEntity(array $entity, array $expected): array
+    public static function helperProvideTranslateAddEntity(array $entity, array $expected): array
     {
         // For LanguageController the values for external identifier should follow internal
         if (key_exists('langid', $entity)) {

@@ -157,9 +157,9 @@ abstract class AccountBaseTestCase extends BaseTestCase
      * formats is tested in ImportFileParserTest and the mapping of the account
      * types to roles in ImportExportServiceTest.
      */
-    public function provideNewAccountFile(): Generator
+    public static function provideNewAccountFile(): Generator
     {
-        foreach ($this->provideNewAccount() as $testUser) {
+        foreach (static::provideNewAccount() as $testUser) {
             if (isset($testUser[0]['skipImportFile'])) {
                 continue;
             }
@@ -219,9 +219,9 @@ abstract class AccountBaseTestCase extends BaseTestCase
         unlink($tempFile);
     }
 
-    public function provideNewAccountFileMissingField(): Generator
+    public static function provideNewAccountFileMissingField(): Generator
     {
-        foreach ($this->provideNewAccount() as $testUser) {
+        foreach (static::provideNewAccount() as $testUser) {
             if (isset($testUser[0]['skipImportFile'])) {
                 // Not all properties which we can set via the API account endpoint can also
                 // be imported via the API file import.

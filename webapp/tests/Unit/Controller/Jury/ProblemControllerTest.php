@@ -69,7 +69,7 @@ class ProblemControllerTest extends JuryControllerTestCase
                                                                                  ['timelimit' => '-1'],
                                                                                  ['outputlimit' => '-1']]];
 
-    public function helperProvideTranslateAddEntity(array $entity, array $expected): array
+    public static function helperProvideTranslateAddEntity(array $entity, array $expected): array
     {
         return [$entity, $expected];
     }

@@ -297,9 +297,9 @@ class QueueTaskControllerTest extends BaseTestCase
         }
     }
 
-    public function provideLazyShadowMode(): Generator
+    public static function provideLazyShadowMode(): Generator
     {
-        ['shadowModes' => $shadowModes] = $this->getShadowModeLoops();
+        ['shadowModes' => $shadowModes] = self::getShadowModeLoops();
         foreach ($shadowModes as $str_shadow_mode) {
             $shadowMode = (bool)$str_shadow_mode;
             foreach ([DOMJudgeService::EVAL_DEMAND,

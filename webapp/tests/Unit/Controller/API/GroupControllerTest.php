@@ -123,9 +123,10 @@ class GroupControllerTest extends BaseTestCase
         self::assertStringContainsString('ID in URL does not match ID in payload', $returnedObject['message']);
     }
 
-    public function provideNewAddedGroup(): Generator
+    public static function provideNewAddedGroup(): Generator
     {
-        foreach ($this->newGroupsPostData as $group) {
+        $newGroupsPostData = get_class_vars(static::class)['newGroupsPostData'];
+        foreach ($newGroupsPostData as $group) {
             yield [$group];
         }
     }

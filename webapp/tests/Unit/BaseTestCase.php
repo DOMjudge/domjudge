@@ -346,7 +346,7 @@ abstract class BaseTestCase extends WebTestCase
         self::bootKernel();
     }
 
-    protected function getShadowModeLoops(): array
+    protected static function getShadowModeLoops(): array
     {
         $shadowModes = [];
         if (array_key_exists('CRAWL_SHADOW_MODE', getenv())) {
