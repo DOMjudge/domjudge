@@ -71,11 +71,11 @@
 	},
 	"require-dev": {
 		"ext-dom": "*",
-		"brianium/paratest": "^7.4",
+		"brianium/paratest": "^7.8",
 		"dama/doctrine-test-bundle": "^8.0",
 		"phpstan/phpstan": "^2.0",
 		"phpstan/phpstan-doctrine": "^2.0",
-		"phpunit/phpunit": "^10.0",
+		"phpunit/phpunit": "^11.5",
 		"rector/rector": "^2.2",
 		"sebastian/diff": "*",
 		"squizlabs/php_codesniffer": "*",
