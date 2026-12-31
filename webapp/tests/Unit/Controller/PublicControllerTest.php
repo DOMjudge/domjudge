@@ -467,9 +467,9 @@ class PublicControllerTest extends BaseTestCase
         }
     }
 
-    public function selfRegisterMissingFieldProvider(): Generator
+    public static function selfRegisterMissingFieldProvider(): Generator
     {
-        foreach ($this->selfRegisterProvider() as $args) {
+        foreach (self::selfRegisterProvider() as $args) {
             foreach (static::$requiredFields as $field) {
                 if ($args[3]==='4') {
                     continue; // Skip the 2nd category to not generate so many tests.

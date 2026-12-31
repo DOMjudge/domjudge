@@ -128,7 +128,7 @@ class TeamCategoryControllerTest extends JuryControllerTestCase
         $this->verifyPageResponse('GET', static::$baseUrl, 200);
     }
 
-    protected function helperProvideTranslateAddEntity(array $entity, array $expected): array
+    protected static function helperProvideTranslateAddEntity(array $entity, array $expected): array
     {
         return [$entity, $expected];
     }

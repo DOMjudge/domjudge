@@ -31,9 +31,9 @@ class ControllerRolesTraversalTest extends BaseTestCase
     protected static array $fullstrings = ['','#','/logout','/login'];
     protected static array $riskyURLs = ['nonExistent','2nd'];
 
-    protected function getLoops(): array
+    protected static function getLoops(): array
     {
-        $shadowModes = $this->getShadowModeLoops()['shadowModes'];
+        $shadowModes = self::getShadowModeLoops()['shadowModes'];
         $riskyURLs = [];
         if (array_key_exists('CRAWL_RISKY', getenv())) {
             $riskyURLs = explode(',', getenv('CRAWL_RISKY'));
@@ -301,9 +301,9 @@ class ControllerRolesTraversalTest extends BaseTestCase
      * - additional roles to add to the user,
      * - whether to also recursively visit linked pages.
      */
-    public function provideRoleAccessData(): Generator
+    public static function provideRoleAccessData(): Generator
     {
-        ['shadowModes' => $shadowModes, 'riskyURLs' => $riskyURLs] = $this->getLoops();
+        ['shadowModes' => $shadowModes, 'riskyURLs' => $riskyURLs] = self::getLoops();
         foreach ($riskyURLs as $skip) {
             foreach ($shadowModes as $str_shadow_mode) {
                 $shadow_mode = (bool)$str_shadow_mode;
@@ -326,9 +326,9 @@ class ControllerRolesTraversalTest extends BaseTestCase
      * - the other excluded roles,
      * - whether to also recursively visit linked pages.
      **/
-    public function provideRoleAccessOtherRoles(): Generator
+    public static function provideRoleAccessOtherRoles(): Generator
     {
-        ['shadowModes' => $shadowModes, 'riskyURLs' => $riskyURLs] = $this->getLoops();
+        ['shadowModes' => $shadowModes, 'riskyURLs' => $riskyURLs] = self::getLoops();
         foreach ($riskyURLs as $skip) {
             foreach ($shadowModes as $str_shadow_mode) {
                 $shadow_mode = (bool)$str_shadow_mode;
@@ -342,9 +342,9 @@ class ControllerRolesTraversalTest extends BaseTestCase
         }
     }
 
-    public function provideNoContestScenario(): Generator
+    public static function provideNoContestScenario(): Generator
     {
-        ['shadowModes' => $shadowModes, 'riskyURLs' => $riskyURLs] = $this->getLoops();
+        ['shadowModes' => $shadowModes, 'riskyURLs' => $riskyURLs] = self::getLoops();
         foreach ($riskyURLs as $skip) {
             foreach ($shadowModes as $str_shadow_modes) {
                 $shadow_mode = (bool)$str_shadow_modes;

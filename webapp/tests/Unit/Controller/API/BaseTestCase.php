@@ -322,13 +322,14 @@ abstract class BaseTestCase extends BaseBaseTestCase
         }
     }
 
-    public function provideSingle(): Generator
+    public static function provideSingle(): Generator
     {
-        if (empty($this->expectedObjects)) {
+        $expectedObjects = get_class_vars(static::class)['expectedObjects'];
+        if (empty($expectedObjects)) {
             yield [0, []];
             return;
         }
-        foreach ($this->expectedObjects as $id => $expectedProperties) {
+        foreach ($expectedObjects as $id => $expectedProperties) {
             yield [$id, $expectedProperties];
         }
     }
@@ -367,13 +368,14 @@ abstract class BaseTestCase extends BaseBaseTestCase
         $this->verifyApiJsonResponse('GET', $url, 404, $this->apiUser);
     }
 
-    public function provideSingleNotFound(): Generator
+    public static function provideSingleNotFound(): Generator
     {
-        if (empty($this->expectedAbsent)) {
+        $expectedAbsent = get_class_vars(static::class)['expectedAbsent'];
+        if (empty($expectedAbsent)) {
             yield [''];
             return;
         }
-        foreach ($this->expectedAbsent as $id) {
+        foreach ($expectedAbsent as $id) {
             yield [$id];
         }
     }
