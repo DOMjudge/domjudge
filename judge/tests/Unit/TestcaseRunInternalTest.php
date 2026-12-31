@@ -4,6 +4,7 @@ namespace DOMjudge\Tests\Unit;
 
 use DOMjudge\JudgeDaemon;
 use DOMjudge\Verdict;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use ReflectionClass;
 use ReflectionMethod;
@@ -163,9 +164,7 @@ class TestcaseRunInternalTest extends TestCase
         ];
     }
 
-    /**
-     * @dataProvider missingFileProvider
-     */
+    #[DataProvider('missingFileProvider')]
     public function testMissingFileReturnsInternalError(string $which, string $badPath): void
     {
         $input = $which === 'input' ? $badPath : $this->createTestFile('testdata.in', 'test input');
@@ -438,9 +437,7 @@ class TestcaseRunInternalTest extends TestCase
         ];
     }
 
-    /**
-     * @dataProvider feedbackPermissionProvider
-     */
+    #[DataProvider('feedbackPermissionProvider')]
     public function testRestrictsFeedbackPermissionsDuringRun(
         bool $interactive,
         bool $preexistingFeedback,
