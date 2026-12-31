@@ -52,6 +52,12 @@ parameters:
             identifier: notIdentical.alwaysFalse
             count: 1
             path: webapp/src/Service/SubmissionService.php
+
+        -
+            message: '#^Call to static method PHPUnit\\Framework\\Assert\:\:assertContainsOnlyInstancesOf\(\) with .* will always evaluate to true\.$#'
+            identifier: staticMethod.alreadyNarrowedType
+            count: 1
+            path: webapp/tests/Unit/Controller/API/JudgehostWorkflowTest.php
     dynamicConstantNames:
         SYSLOG: int
 includes:
