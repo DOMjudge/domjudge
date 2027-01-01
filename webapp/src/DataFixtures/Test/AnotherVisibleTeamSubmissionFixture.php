@@ -33,7 +33,7 @@ class AnotherVisibleTeamSubmissionFixture extends AbstractTestDataFixture
 
         $contest = $manager->getRepository(Contest::class)->findOneBy(['shortname' => 'demo']);
         $problem = $contest->getProblems()
-            ->filter(fn(ContestProblem $cp) => $cp->getShortname() === 'B')
+            ->filter(fn(ContestProblem $cp): bool => $cp->getShortname() === 'B')
             ->first();
         $language = $manager->getRepository(Language::class)->findByExternalId('cpp');
 

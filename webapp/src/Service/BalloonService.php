@@ -141,7 +141,7 @@ readonly class BalloonService
                 // Checking for solved problems in the same sortorder prevent information leaks from teams like DOMjudge that have commonly solved
                 // all problems (jury solutions) but are not in the same sortorder. If a balloon for this problem should've been handed out it is
                 // safe to hand out again since balloons are handled in 'submit order'.
-                if (!array_reduce($relevantBalloonSummaries, fn($c, $i) => $c ||
+                if (!array_reduce($relevantBalloonSummaries, fn($c, $i): bool => $c ||
                     array_key_exists($balloonsData['probshortname'], $i), false)) {
                     continue;
                 }

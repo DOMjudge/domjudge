@@ -38,6 +38,6 @@ class ImageFile extends FileWithName
             return null;
         }
 
-        return array_map(fn (ImageTag $tag) => $tag->value, $this->tags);
+        return array_map(fn (ImageTag $tag): string => $tag->value, $this->tags);
     }
 }

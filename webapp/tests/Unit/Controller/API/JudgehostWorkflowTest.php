@@ -447,7 +447,7 @@ class JudgehostWorkflowTest extends BaseTestCase
         $stored = $run->getPasses()->toArray();
         self::assertCount(2, $stored);
         self::assertContainsOnlyInstancesOf(JudgingRunPass::class, $stored);
-        self::assertSame([1, 2], array_map(static fn(JudgingRunPass $p) => $p->getPass(), $stored));
+        self::assertSame([1, 2], array_map(static fn(JudgingRunPass $p): int => $p->getPass(), $stored));
         self::assertSame('correct', $stored[0]->getRunresult());
         self::assertSame('run 1', $stored[0]->getOutput()->getOutputRun());
         self::assertSame('meta 1', $stored[0]->getOutput()->getMetadata());

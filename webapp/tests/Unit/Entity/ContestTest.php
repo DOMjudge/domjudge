@@ -585,7 +585,7 @@ class ContestTest extends TestCase
 
         $duplicates = array_filter(
             $this->collectViolations($contest),
-            fn(array $violation) => $violation[1] === 'Each shortname should be unique within a contest'
+            fn(array $violation): bool => $violation[1] === 'Each shortname should be unique within a contest'
         );
 
         self::assertSame($expectDuplicate, $duplicates !== []);

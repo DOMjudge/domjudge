@@ -31,7 +31,7 @@ class ResultsCompareService extends AbstractCompareService
         usort($results, fn(
             ResultRow $a,
             ResultRow $b
-        ) => $a->numSolved === $b->numSolved ? $a->totalTime <=> $b->totalTime : $b->numSolved <=> $a->numSolved);
+        ): int => $a->numSolved === $b->numSolved ? $a->totalTime <=> $b->totalTime : $b->numSolved <=> $a->numSolved);
 
         return $results;
     }

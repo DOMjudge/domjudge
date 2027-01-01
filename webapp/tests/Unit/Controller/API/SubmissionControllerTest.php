@@ -579,7 +579,7 @@ class SubmissionControllerTest extends BaseTestCase
     public function testTeamSeesOwnSubmissions(): void
     {
         static::assertSame(['exteam'], array_values(array_filter(
-            $this->listSubmissionTeamsAsDemo(), fn(string $team) => $team === 'exteam'
+            $this->listSubmissionTeamsAsDemo(), fn(string $team): bool => $team === 'exteam'
         )));
     }
 
@@ -597,7 +597,7 @@ class SubmissionControllerTest extends BaseTestCase
     {
         $this->loadFixture(DemoTeamTwoScoringCategoriesFixture::class);
         static::assertSame(['exteam'], array_values(array_filter(
-            $this->listSubmissionTeamsAsDemo(), fn(string $team) => $team === 'exteam'
+            $this->listSubmissionTeamsAsDemo(), fn(string $team): bool => $team === 'exteam'
         )));
     }
 

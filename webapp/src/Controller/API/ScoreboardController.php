@@ -238,7 +238,7 @@ class ScoreboardController extends AbstractApiController
                 );
             }
 
-            usort($problems, fn(Problem $a, Problem $b) => $a->label <=> $b->label);
+            usort($problems, fn(Problem $a, Problem $b): int => $a->label <=> $b->label);
 
             $medal = null;
             if ($strict === false) {

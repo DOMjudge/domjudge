@@ -116,7 +116,7 @@ class ContestType extends AbstractExternalIdEntityType
             'required' => false,
             'class' => TeamCategory::class,
             'multiple' => true,
-            'choice_label' => fn(TeamCategory $category) => $category->getName(),
+            'choice_label' => fn(TeamCategory $category): ?string => $category->getName(),
             'choice_value' => 'externalid',
             'help' => 'List of team categories that will receive medals for this contest.',
             'query_builder' => function (EntityRepository $er) {
@@ -151,7 +151,7 @@ class ContestType extends AbstractExternalIdEntityType
             'required' => false,
             'class' => Team::class,
             'multiple' => true,
-            'choice_label' => fn(Team $team) => sprintf('%s (%s)', $team->getEffectiveName(), $team->getExternalid()),
+            'choice_label' => fn(Team $team): string => sprintf('%s (%s)', $team->getEffectiveName(), $team->getExternalid()),
             'choice_value' => 'externalid',
             'help' => 'List of teams participating in the contest, in case it is not open to all teams.',
         ]);
@@ -159,7 +159,7 @@ class ContestType extends AbstractExternalIdEntityType
             'required' => false,
             'class' => TeamCategory::class,
             'multiple' => true,
-            'choice_label' => fn(TeamCategory $category) => $category->getName(),
+            'choice_label' => fn(TeamCategory $category): ?string => $category->getName(),
             'choice_value' => 'externalid',
             'help' => 'List of team categories participating in the contest, in case it is not open to all teams.',
         ]);
@@ -249,7 +249,7 @@ class ContestType extends AbstractExternalIdEntityType
             'required' => false,
             'class' => Language::class,
             'multiple' => true,
-            'choice_label' => fn(Language $language) => sprintf('%s (%s)', $language->getName(), $language->getExternalid()),
+            'choice_label' => fn(Language $language): string => sprintf('%s (%s)', $language->getName(), $language->getExternalid()),
             'choice_value' => 'externalid',
             'help' => 'List of languages that can be used in this contest. Leave empty to allow all languages that are enabled globally.',
         ]);

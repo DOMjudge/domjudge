@@ -41,7 +41,7 @@ class UserType extends AbstractExternalIdEntityType
             ->getResult();
         uasort(
             $teams,
-            static fn(Team $a, Team $b) => $a->getEffectiveName() <=> $b->getEffectiveName()
+            static fn(Team $a, Team $b): int => $a->getEffectiveName() <=> $b->getEffectiveName()
         );
 
         $builder->add('username', TextType::class, [

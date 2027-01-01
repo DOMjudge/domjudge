@@ -93,7 +93,7 @@ class ConfigController extends AbstractController
             } else {
                 $diffs = array_filter(
                     $diffs,
-                    static fn($change) => is_array($change) && array_key_exists('before', $change)
+                    static fn($change): bool => is_array($change) && array_key_exists('before', $change)
                         && array_key_exists('after', $change)
                 );
             }

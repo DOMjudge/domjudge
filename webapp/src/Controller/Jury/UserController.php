@@ -86,7 +86,7 @@ class UserController extends BaseController
             $userdata    = [];
             $useractions = [];
 
-            $this->addEntityCheckbox($userdata, $u, $u->getExternalid(), 'user-checkbox', fn(User $user) => $user->getUserid() !== $this->authService->getUser()->getUserid());
+            $this->addEntityCheckbox($userdata, $u, $u->getExternalid(), 'user-checkbox', fn(User $user): bool => $user->getUserid() !== $this->authService->getUser()->getUserid());
 
             // Get whatever fields we can from the user object itself.
             foreach ($table_fields as $k => $v) {
@@ -117,7 +117,7 @@ class UserController extends BaseController
             }
 
             $userdata['user_roles'] = [
-                'value' => implode(', ', array_map(fn(Role $role) => $role->getDjRole(), $u->getUserRoles()))
+                'value' => implode(', ', array_map(fn(Role $role): string => $role->getDjRole(), $u->getUserRoles()))
             ];
 
             // Render IP address nicely.
@@ -406,7 +406,7 @@ class UserController extends BaseController
             'externalid',
             'jury_users',
             'No users could be deleted (you cannot delete your own account).',
-            fn(User $user) => $user->getUserid() !== $this->authService->getUser()->getUserid()
+            fn(User $user): bool => $user->getUserid() !== $this->authService->getUser()->getUserid()
         );
     }
 }

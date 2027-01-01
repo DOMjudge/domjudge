@@ -705,7 +705,7 @@ readonly class ImportExportService
         $response->setCallback(function () use ($data): void {
             echo "results\t1\n";
             foreach ($data as $row) {
-                echo implode("\t", array_map(fn($field) => Utils::toTsvField((string)$field), $row->toArray())) . "\n";
+                echo implode("\t", array_map(fn($field): string => Utils::toTsvField((string)$field), $row->toArray())) . "\n";
             }
         });
 
@@ -1597,7 +1597,7 @@ readonly class ImportExportService
 
         if ($contest = $this->dj->getCurrentContest()) {
             if (!empty($createdAffiliations)) {
-                $affiliationIds = array_map(fn (TeamAffiliation $affiliation) => $affiliation->getAffilid(), $createdAffiliations);
+                $affiliationIds = array_map(fn (TeamAffiliation $affiliation): ?int => $affiliation->getAffilid(), $createdAffiliations);
                 $this->eventLogService->log('team_affiliation', $affiliationIds,
                                             'create', $contest->getCid());
             }

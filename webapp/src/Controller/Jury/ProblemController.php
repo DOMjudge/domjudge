@@ -117,7 +117,7 @@ class ProblemController extends BaseController
             $problemdata    = [];
             $problemactions = [];
 
-            $this->addEntityCheckbox($problemdata, $p, $p->getExternalid(), 'problem-checkbox', fn(Problem $problem) => !$problem->isLocked());
+            $this->addEntityCheckbox($problemdata, $p, $p->getExternalid(), 'problem-checkbox', fn(Problem $problem): bool => !$problem->isLocked());
 
             // Get whatever fields we can from the problem object itself.
             foreach ($table_fields as $k => $v) {
@@ -209,11 +209,11 @@ class ProblemController extends BaseController
             $contestProblems = $p->getContestProblems()->toArray();
             $badges = [];
             if ($this->dj->getCurrentContest() !== null) {
-                $badges = array_filter($contestProblems, fn($cp) => $cp->getCid() === $this->dj->getCurrentContest()->getCid());
+                $badges = array_filter($contestProblems, fn($cp): bool => $cp->getCid() === $this->dj->getCurrentContest()->getCid());
             }
             $problemdata['badges'] = [
                 'value' => $badges,
-                'sortvalue' => implode(', ', array_map(fn(ContestProblem $problem) => $problem->getShortname(), $badges)),
+                'sortvalue' => implode(', ', array_map(fn(ContestProblem $problem): string => $problem->getShortname(), $badges)),
             ];
 
             // merge in the rest of the data
@@ -948,7 +948,7 @@ class ProblemController extends BaseController
             'externalid',
             'jury_problems',
             'No problems could be deleted (they might be locked).',
-            fn(Problem $problem) => !$problem->isLocked()
+            fn(Problem $problem): bool => !$problem->isLocked()
         );
     }
 

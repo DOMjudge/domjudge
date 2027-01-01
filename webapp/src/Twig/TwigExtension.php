@@ -728,7 +728,7 @@ class TwigExtension
         $common_suffix = $suffix_len > 0 ? substr($common_suffix, -$suffix_len) : "";
 
         // Extract the list of remaining parts. This list may contain empty values.
-        $middle_parts = array_map(fn($host) => substr($host, $prefix_len, strlen($host) - $prefix_len - $suffix_len), $local_parts);
+        $middle_parts = array_map(fn($host): string => substr($host, $prefix_len, strlen($host) - $prefix_len - $suffix_len), $local_parts);
         // Usually the middle parts contain numbers, so use natural sort for them.
         usort($middle_parts, strnatcmp(...));
 

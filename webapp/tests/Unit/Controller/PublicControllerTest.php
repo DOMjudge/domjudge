@@ -586,7 +586,7 @@ class PublicControllerTest extends BaseTestCase
         $this->client->request('GET', '/public/submissions-data/team/exteam/problem/hello.json');
         $data = json_decode($this->client->getResponse()->getContent(), true);
         $verdicts = array_map(
-            fn(array $submission) => strip_tags($submission['verdict']),
+            fn(array $submission): string => strip_tags($submission['verdict']),
             $data['submissions']['team-exteam']['problem-hello']
         );
         // Newest first.

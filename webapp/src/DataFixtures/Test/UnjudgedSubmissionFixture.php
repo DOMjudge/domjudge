@@ -25,7 +25,7 @@ class UnjudgedSubmissionFixture extends AbstractTestDataFixture
         $contest = $manager->getRepository(Contest::class)->findOneBy(['shortname' => 'demo']);
         /** @var ContestProblem $problem */
         $problem = $contest->getProblems()->filter(
-            fn(ContestProblem $problem) => $problem->getShortname() === 'A'
+            fn(ContestProblem $problem): bool => $problem->getShortname() === 'A'
         )->first();
 
         $submission = (new Submission())

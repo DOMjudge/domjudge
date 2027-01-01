@@ -762,7 +762,7 @@ class ScoreboardIntegrationTest extends KernelTestCase
         $this->createSubmission($lang, $this->problems[0], $this->teams[2], 70*60, 'correct');
         $this->ss->calculateScoreRow($this->contest, $this->teams[2], $this->problems[0]);
 
-        $testTeamIds = array_map(static fn(Team $t) => $t->getTeamid(), $this->teams);
+        $testTeamIds = array_map(static fn(Team $t): ?int => $t->getTeamid(), $this->teams);
 
         // Public scoreboard: all three teams must tie at rank 1 in alphabetical order (0, 1, 2).
         $publicScoreboard = $this->ss->getScoreboard($this->contest, false);
@@ -851,7 +851,7 @@ class ScoreboardIntegrationTest extends KernelTestCase
         $this->createSubmissionWithRuntime($lang, $this->problems[0], $this->teams[2], 70*60, 1.0);
         $this->ss->calculateScoreRow($this->contest, $this->teams[2], $this->problems[0]);
 
-        $testTeamIds = array_map(static fn(Team $t) => $t->getTeamid(), $this->teams);
+        $testTeamIds = array_map(static fn(Team $t): ?int => $t->getTeamid(), $this->teams);
 
         $publicScoreboard = $this->ss->getScoreboard($this->contest, false);
         static::assertSame(

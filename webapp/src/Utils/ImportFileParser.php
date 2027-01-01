@@ -39,7 +39,7 @@ class ImportFileParser
             return null;
         }
 
-        return array_map(fn(string $line) => Utils::parseTsvLine(trim($line)), $lines);
+        return array_map(fn(string $line): array => Utils::parseTsvLine(trim($line)), $lines);
     }
 
     /**

@@ -22,7 +22,7 @@ class JudgingNotificationsTest extends BaseTestCase
 
         $em = static::getContainer()->get(EntityManagerInterface::class);
         $endtime = (float)$em->getRepository(Contest::class)->findOneBy(['shortname' => 'demo'])->getEndtime();
-        $tooLate = count(array_filter($notifications, fn(array $n) => (float)$n['submittime'] >= $endtime));
+        $tooLate = count(array_filter($notifications, fn(array $n): bool => (float)$n['submittime'] >= $endtime));
         return ['inTime' => count($notifications) - $tooLate, 'tooLate' => $tooLate];
     }
 

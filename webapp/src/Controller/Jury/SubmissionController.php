@@ -371,7 +371,7 @@ class SubmissionController extends BaseController
                 ->andWhere('jt.type = :type')
                 ->setParameter(
                     'jobIds',
-                    array_map(static fn(Judging $judging) => $judging->getJudgingid(), $judgings)
+                    array_map(static fn(Judging $judging): int => $judging->getJudgingid(), $judgings)
                 )
                 ->setParameter('type', JudgeTaskType::JUDGING_RUN)
                 ->getQuery()
@@ -775,7 +775,7 @@ class SubmissionController extends BaseController
                     $errors);
                 // Compare config can vary per testcase group (each group may override
                 // outputValidatorFlags), so check each judge task against its group's config.
-                $testcaseIds = array_map(fn(JudgeTask $jt) => $jt->getTestcaseId(), $judgeTasks);
+                $testcaseIds = array_map(fn(JudgeTask $jt): int => $jt->getTestcaseId(), $judgeTasks);
                 $testcases = $this->em->getRepository(Testcase::class)->findBy(['testcaseid' => $testcaseIds]);
                 $testcaseMap = [];
                 foreach ($testcases as $tc) {

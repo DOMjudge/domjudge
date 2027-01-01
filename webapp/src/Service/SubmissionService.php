@@ -298,7 +298,7 @@ class SubmissionService
                 }
             }
             // Sort testcases by rank
-            usort($hierarchy['testcases'], fn($a, $b) => $a['rank'] <=> $b['rank']);
+            usort($hierarchy['testcases'], fn($a, $b): int => $a['rank'] <=> $b['rank']);
         } else {
             foreach ($group->getChildren() as $childGroup) {
                 if ($group->isIgnoreSample() && $childGroup->getName() === 'data/sample') {
@@ -1339,7 +1339,7 @@ class SubmissionService
         }
 
         // Batch event logging: log all submission events in one call.
-        $submitIds = array_map(fn(Submission $s) => $s->getSubmitid(), $submissions);
+        $submitIds = array_map(fn(Submission $s): int => $s->getSubmitid(), $submissions);
         $this->em->wrapInTransaction(function () use ($submitIds, $contestId): void {
             $this->em->flush();
             $this->eventLogService->log(

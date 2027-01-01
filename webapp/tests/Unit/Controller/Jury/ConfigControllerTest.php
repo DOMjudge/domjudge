@@ -88,7 +88,7 @@ class ConfigControllerTest extends BaseTestCase
         $em->flush();
 
         $this->withChangedConfiguration('ccs_api_version', '2023-06', function (): void {
-            $this->submitConfig(fn(array $config) => ['ccs_api_version' => '2026-01'] + $config);
+            $this->submitConfig(fn(array $config): array => ['ccs_api_version' => '2026-01'] + $config);
             $this->checkStatusAndFollowRedirect();
 
             self::assertSelectorExists('div.alert:contains("Upgraded the event feed of contests demo")');
@@ -117,14 +117,14 @@ class ConfigControllerTest extends BaseTestCase
 
     public function testSaveWithoutChanges(): void
     {
-        $this->submitConfig(fn(array $config) => $config);
+        $this->submitConfig(fn(array $config): array => $config);
         $this->checkStatusAndFollowRedirect();
         self::assertSelectorExists('div.alert-warning:contains("No changes made, no changes saved.")');
     }
 
     public function testSaveChangedMemoryLimit(): void
     {
-        $this->submitConfig(fn(array $config) => ['memory_limit' => '123456'] + $config);
+        $this->submitConfig(fn(array $config): array => ['memory_limit' => '123456'] + $config);
         $this->checkStatusAndFollowRedirect();
         self::assertSelectorExists('div.alert-info li:contains("memory_limit")');
         self::assertSame(123456, $this->getConfig('memory_limit'));
@@ -137,7 +137,7 @@ class ConfigControllerTest extends BaseTestCase
             . '-T "DOMjudge print job for [username] in [location]"';
         self::assertGreaterThan(255, strlen($longCommand));
 
-        $this->submitConfig(fn(array $config) => ['print_command' => $longCommand] + $config);
+        $this->submitConfig(fn(array $config): array => ['print_command' => $longCommand] + $config);
         $this->checkStatusAndFollowRedirect();
         self::assertSelectorExists('div.alert-info li:contains("print_command")');
         self::assertSame($longCommand, $this->getConfig('print_command'));
@@ -154,7 +154,7 @@ class ConfigControllerTest extends BaseTestCase
 
     public function testSaveInvalidMemoryLimit(): void
     {
-        $this->submitConfig(fn(array $config) => ['memory_limit' => '-1'] + $config);
+        $this->submitConfig(fn(array $config): array => ['memory_limit' => '-1'] + $config);
         self::assertResponseStatusCodeSame(422);
         self::assertSelectorExists('a.nav-link.active:contains("Judging")');
         self::assertSelectorExists('.invalid-feedback:contains("A positive number is required.")');

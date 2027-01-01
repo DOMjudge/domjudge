@@ -211,7 +211,7 @@ class StatisticsService
             $totalMiseryMinutes += $miseryMinutes;
         }
         $misc['misery_index'] = count($teams) > 0 ? $totalMiseryMinutes / count($teams) : 0;
-        usort($submissions, static fn($a, $b) => $a->getSubmitTime() <=> $b->getSubmitTime());
+        usort($submissions, static fn($a, $b): int => $a->getSubmitTime() <=> $b->getSubmitTime());
 
         $misc['submissions'] = $submissions;
 
@@ -260,7 +260,7 @@ class StatisticsService
             }
         }
         // Sort the judgings by runtime.
-        usort($judgings, static fn(Judging $a, Judging $b) => $a->getMaxRuntime() <=> $b->getMaxRuntime());
+        usort($judgings, static fn(Judging $a, Judging $b): int => $a->getMaxRuntime() <=> $b->getMaxRuntime());
 
         // Go through the judgings we found, and get the submissions.
         /** @var Submission[] $submissions */
@@ -277,9 +277,9 @@ class StatisticsService
                 $problems[] = $s->getProblem();
             }
         }
-        usort($submissions, static fn(Submission $a, Submission $b) => $a->getSubmitTime() <=> $b->getSubmitTime());
-        usort($problems, static fn(Problem $a, Problem $b) => $a->getName() <=> $b->getName());
-        usort($judgings, static fn(Judging $a, Judging $b) => $a->getJudgingid() <=> $b->getJudgingid());
+        usort($submissions, static fn(Submission $a, Submission $b): int => $a->getSubmitTime() <=> $b->getSubmitTime());
+        usort($problems, static fn(Problem $a, Problem $b): int => $a->getName() <=> $b->getName());
+        usort($judgings, static fn(Judging $a, Judging $b): int => $a->getJudgingid() <=> $b->getJudgingid());
 
         $misc = [];
         $totalValid = array_sum($results);
@@ -343,14 +343,14 @@ class StatisticsService
         }
 
         // Sort the judgings by runtime.
-        usort($judgings, static fn($a, $b) => $a->getMaxRuntime() <=> $b->getMaxRuntime());
+        usort($judgings, static fn($a, $b): int => $a->getMaxRuntime() <=> $b->getMaxRuntime());
 
         // Go through the judgings we found, and get the submissions.
         $submissions = [];
         foreach ($judgings as $j) {
             $submissions[] = $j->getSubmission();
         }
-        usort($submissions, static fn($a, $b) => $a->getSubmitTime() <=> $b->getSubmitTime());
+        usort($submissions, static fn($a, $b): int => $a->getSubmitTime() <=> $b->getSubmitTime());
 
         $misc = [];
         $teamsCorrect = [];

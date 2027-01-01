@@ -103,7 +103,7 @@ class ProblemType extends AbstractExternalIdEntityType
             'class' => Language::class,
             'multiple' => true,
             'choice_value' => 'externalid',
-            'choice_label' => fn(Language $language) => sprintf('%s (%s)', $language->getName(), $language->getExternalid()),
+            'choice_label' => fn(Language $language): string => sprintf('%s (%s)', $language->getName(), $language->getExternalid()),
             'help' => 'List of languages that can be used for this problem. Leave empty to allow all languages that are enabled for this contest.',
         ]);
         $builder->add('save', SubmitType::class);

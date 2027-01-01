@@ -766,7 +766,7 @@ class ContestControllerTest extends JuryControllerTestCase
 
         $unjudgedBlockers = array_values(array_filter(
             $blockers,
-            fn(string $blocker) => str_starts_with($blocker, 'Unjudged submissions found:')
+            fn(string $blocker): bool => str_starts_with($blocker, 'Unjudged submissions found:')
         ));
         self::assertCount(1, $unjudgedBlockers, implode("\n", $blockers));
         self::assertSame(

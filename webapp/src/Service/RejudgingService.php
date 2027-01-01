@@ -535,10 +535,10 @@ class RejudgingService
             }
 
             // Sort by ID DESC (latest first)
-            usort($groupRows, fn($a, $b) => $b['rejudgingid'] <=> $a['rejudgingid']);
+            usort($groupRows, fn($a, $b): int => $b['rejudgingid'] <=> $a['rejudgingid']);
 
             // Find original (matching groupId) or fallback to oldest
-            $original = current(array_filter($groupRows, fn($r) => $r['rejudgingid'] === $groupId))
+            $original = current(array_filter($groupRows, fn($r): bool => $r['rejudgingid'] === $groupId))
                         ?: $groupRows[array_key_last($groupRows)];
 
             $header = $groupRows[0];

@@ -58,7 +58,7 @@ class SubmitProblemType extends AbstractType
                 ->andWhere('cp.allowSubmit = 1')
                 ->setParameter('contest', $contest)
                 ->addOrderBy('cp.shortname'),
-            'choice_label' => fn(Problem $problem) => sprintf(
+            'choice_label' => fn(Problem $problem): string => sprintf(
                 '%s - %s', $problem->getContestProblems()->first()->getShortName(), $problem->getName()
             ),
             'choice_value' => 'externalid',

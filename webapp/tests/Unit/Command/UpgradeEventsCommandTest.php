@@ -41,7 +41,7 @@ class UpgradeEventsCommandTest extends BaseTestCase
             $this->commandTester->assertCommandIsSuccessful();
 
             $upgraded = array_map(
-                fn(Event $event) => [$event->getEventtime(), $event->getEndpointtype(), $event->getAction(), $event->getContent()],
+                fn(Event $event): array => [$event->getEventtime(), $event->getEndpointtype(), $event->getAction(), $event->getContent()],
                 $this->getEvents(CcsApiVersion::Format_2026_01)
             );
             self::assertEquals([
@@ -101,7 +101,7 @@ class UpgradeEventsCommandTest extends BaseTestCase
             self::assertStringContainsString('Contest demo: upgraded 4 events from version 2020-03 to 2026-01 and kept 3 events', $this->commandTester->getDisplay());
 
             $upgraded = array_map(
-                fn(Event $event) => [$event->getEventtime(), $event->getEndpointtype(), $event->getEndpointid(), $event->getAction()],
+                fn(Event $event): array => [$event->getEventtime(), $event->getEndpointtype(), $event->getEndpointid(), $event->getAction()],
                 $this->getEvents(CcsApiVersion::Format_2026_01)
             );
             self::assertEquals([
@@ -114,11 +114,11 @@ class UpgradeEventsCommandTest extends BaseTestCase
                 ['204.000000000', 'state', '', 'update'],
             ], $upgraded);
 
-            $tokens = array_map(fn(Event $event) => $event->getEventid(), $this->getEvents(CcsApiVersion::Format_2026_01));
+            $tokens = array_map(fn(Event $event): int => $event->getEventid(), $this->getEvents(CcsApiVersion::Format_2026_01));
             $this->commandTester->execute([]);
             $this->commandTester->assertCommandIsSuccessful();
             self::assertStringContainsString('Events of contests demo are already in version 2026-01', $this->commandTester->getDisplay());
-            self::assertSame($tokens, array_map(fn(Event $event) => $event->getEventid(), $this->getEvents(CcsApiVersion::Format_2026_01)));
+            self::assertSame($tokens, array_map(fn(Event $event): int => $event->getEventid(), $this->getEvents(CcsApiVersion::Format_2026_01)));
             self::assertCount(4, $this->getEvents(CcsApiVersion::Format_2020_03));
         });
     }

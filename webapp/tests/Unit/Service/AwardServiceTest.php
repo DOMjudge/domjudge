@@ -267,7 +267,7 @@ class AwardServiceTest extends KernelTestCase
             $firstToSolve = $this->getAward('first-to-solve-problem_' . $problem);
             static::assertNotNull($firstToSolve);
             static::assertEquals('First to solve problem ' . $problem, $firstToSolve->citation);
-            $teamIds = array_map(static fn(string $team) => 'team_' . $team, $teams);
+            $teamIds = array_map(static fn(string $team): string => 'team_' . $team, $teams);
             static::assertEquals($teamIds, $firstToSolve->teamIds);
         }
     }

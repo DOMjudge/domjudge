@@ -495,7 +495,7 @@ class ScoreboardService
                 VALUES (:cid, :teamid, :probid, :submissionsRestricted, :pendingRestricted, :solvetimeRestricted, :runtimeRestricted, :isCorrectRestricted, :scoreRestricted,
                 :submissionsPublic, :pendingPublic, :solvetimePublic, :runtimePublic, :isCorrectPublic, :scorePublic, :isFirstToSolve)
                 ON DUPLICATE KEY UPDATE ' . implode(', ', array_map(
-                    static fn(string $column) => "$column = VALUES($column)",
+                    static fn(string $column): string => "$column = VALUES($column)",
                     $scoreCacheColumns
                 )), $params);
         }
@@ -728,7 +728,7 @@ class ScoreboardService
                 VALUES (:cid, :teamid, :pointsRestricted, :totalTimeRestricted, :totalRuntimeRestricted, :scoreRestricted,
                 :pointsPublic, :totalTimePublic, :totalRuntimePublic, :sortKeyRestricted, :sortKeyPublic, :scorePublic)
                 ON DUPLICATE KEY UPDATE ' . implode(', ', array_map(
-                    static fn(string $column) => "$column = VALUES($column)",
+                    static fn(string $column): string => "$column = VALUES($column)",
                     $rankCacheColumns
                 )), $params);
         }

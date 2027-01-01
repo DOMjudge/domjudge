@@ -1280,7 +1280,7 @@ class Contest extends BaseApiEntity implements
                 static fn(
                     RemovedInterval $a,
                     RemovedInterval $b
-                ) => (int)Utils::difftime((float)$a->getStarttime(), (float)$b->getStarttime())
+                ): int => (int)Utils::difftime((float)$a->getStarttime(), (float)$b->getStarttime())
             );
             foreach ($removedIntervals as $removedInterval) {
                 if (Utils::difftime((float)$removedInterval->getStarttime(), (float)$absoluteTime) <= 0) {
@@ -1614,8 +1614,8 @@ class Contest extends BaseApiEntity implements
         foreach ($this->problems as $idx => $problem) {
             // Check if the problem ID is unique.
             $otherProblemIds = $this->problems
-                ->filter(fn(ContestProblem $otherProblem) => $otherProblem !== $problem)
-                ->map(fn(ContestProblem $problem) => $problem->getProblem()->getProbid())
+                ->filter(fn(ContestProblem $otherProblem): bool => $otherProblem !== $problem)
+                ->map(fn(ContestProblem $problem): ?int => $problem->getProblem()->getProbid())
                 ->toArray();
             $existingProblem = $problem->getProblem();
             if (!$existingProblem) {
@@ -1636,8 +1636,8 @@ class Contest extends BaseApiEntity implements
 
             // Check if the problem shortname is unique.
             $otherShortNames = $this->problems
-                ->filter(fn(ContestProblem $otherProblem) => $otherProblem !== $problem)
-                ->map(fn(ContestProblem $problem) => strtolower($problem->getShortname()))
+                ->filter(fn(ContestProblem $otherProblem): bool => $otherProblem !== $problem)
+                ->map(fn(ContestProblem $problem): string => strtolower($problem->getShortname()))
                 ->toArray();
             $shortname = strtolower($problem->getShortname());
             // Strict, or numeric-looking shortnames such as 4.1 and 4.10 compare as equal.

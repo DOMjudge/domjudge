@@ -1244,7 +1244,7 @@ class DOMJudgeService implements ResetInterface
             && ($forJury || $this->config->get('enable_ranking'))) {
             $data['stats'] = $statistics->getGroupedProblemsStats(
                 $contest,
-                array_map(fn(ContestProblem $problem) => $problem->getProblem(), $problems),
+                array_map(fn(ContestProblem $problem): ?Problem => $problem->getProblem(), $problems),
                 $forJury,
                 (bool)$this->config->get('verification_required')
             );
@@ -1942,7 +1942,7 @@ class DOMJudgeService implements ResetInterface
             $judgetaskInsertParams[':testcase_hash' . $testcase->getTestcaseid()] = $testcase->getTestcaseHash();
             $judgetaskInsertParams[':compare_config' . $testcase->getTestcaseid()] = $compareConfig;
         }
-        $judgetaskColumns = array_map(fn(string $column) => substr($column, 1), $judgetaskDefaultParamNames);
+        $judgetaskColumns = array_map(fn(string $column): string => substr($column, 1), $judgetaskDefaultParamNames);
         $judgetaskInsertQuery = sprintf(
             'INSERT INTO judgetask (%s, testcase_id, testcase_hash, compare_config) VALUES %s',
             implode(', ', $judgetaskColumns),

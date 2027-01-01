@@ -17,7 +17,7 @@ class ProblemsImportType extends AbstractType
             'class' => Contest::class,
             'required' => true,
             'choice_value' => 'externalid',
-            'choice_label' => fn(Contest $contest) => sprintf(
+            'choice_label' => fn(Contest $contest): string => sprintf(
                 '%s: %s - %s', $contest->getExternalid(), $contest->getShortname(), $contest->getName()
             ),
         ]);

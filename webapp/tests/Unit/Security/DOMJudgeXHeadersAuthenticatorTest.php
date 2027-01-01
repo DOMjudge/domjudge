@@ -87,7 +87,7 @@ class DOMJudgeXHeadersAuthenticatorTest extends TestCase
         bool $expected
     ): void {
         $this->config->method('get')->willReturnCallback(
-            fn(string $name) => $name === 'auth_methods' ? $authMethods : null
+            fn(string $name): ?array => $name === 'auth_methods' ? $authMethods : null
         );
         $this->security
             ->method('getUser')
