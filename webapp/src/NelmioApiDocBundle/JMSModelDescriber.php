@@ -58,6 +58,11 @@ class JMSModelDescriber implements ModelDescriberInterface, ModelRegistryAwareIn
         $this->decorated->setModelRegistry($modelRegistry);
     }
 
+    public function reset(): void
+    {
+        $this->decorated->reset();
+    }
+
     /**
      * @param list<string> $propertiesToSet
      */

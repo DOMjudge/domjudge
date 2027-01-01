@@ -23,6 +23,14 @@ class GeneralInfoControllerTest extends BaseTestCase
         static::assertEquals($expected, $response);
     }
 
+    public function testApiDocumentationWithReusedKernel(): void
+    {
+        for ($i = 0; $i < 2; $i++) {
+            $doc = $this->verifyApiJsonResponse('GET', '/doc.json', 200);
+            self::assertArrayHasKey('/api/v' . self::API_VERSION . '/contests', $doc['paths']);
+        }
+    }
+
     /**
      * Test that both the API base as the info endpoint return the same data.
      */
