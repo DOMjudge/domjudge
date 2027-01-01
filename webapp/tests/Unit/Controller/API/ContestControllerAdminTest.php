@@ -4,6 +4,8 @@ namespace App\Tests\Unit\Controller\API;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
+use App\DataFixtures\Test\ClarificationFixture;
+use App\DataFixtures\Test\ClarificationForProblemOutsideContestFixture;
 use App\DataFixtures\Test\DemoAboutToStartContestFixture;
 use App\DataFixtures\Test\DemoPostUnfreezeContestFixture;
 use App\DataFixtures\Test\DemoPreEndContestFixture;
@@ -536,6 +538,53 @@ EOF;
         $content = $this->verifyApiResponse('GET', $url . '/results.tsv', 200, $this->apiUser, null, [], true);
         self::assertIsString($content);
         self::assertStringContainsString("\t", $content);
+    }
+
+    public function testClarificationsHtml(): void
+    {
+        $this->loadFixtures([ClarificationFixture::class, ClarificationForProblemOutsideContestFixture::class]);
+        $url = '/contests/' . $this->getDemoContestId() . '/clarifications.html';
+        $content = $this->verifyApiResponse('GET', $url, 200, $this->apiUser);
+
+        self::assertResponseHeaderSame('Content-Type', 'text/html; charset=UTF-8');
+        self::assertResponseHeaderSame('Content-Disposition', 'attachment; filename="clarifications.html"');
+        self::assertStringContainsString('Clarifications for Demo contest', $content);
+        self::assertStringContainsString('A: Hello World', $content);
+        self::assertStringContainsString('Problem outside the contest', $content);
+        self::assertStringContainsString(ClarificationForProblemOutsideContestFixture::BODY, $content);
+        self::assertStringContainsString('You have a fast calculator in front of you.', $content);
+        self::assertStringContainsString('Lunch is served', $content);
+    }
+
+    public function testClarificationsHtmlForInactiveContest(): void
+    {
+        $this->loadFixture(ClarificationFixture::class);
+        $em = static::getContainer()->get(EntityManagerInterface::class);
+        $other = (new Contest())
+            ->setExternalid('other')
+            ->setName('Other contest')
+            ->setShortname('other')
+            ->setStarttimeString('2021-07-17 16:09:00 Europe/Amsterdam')
+            ->setEndtimeString('2021-07-17 16:11:00 Europe/Amsterdam')
+            ->setDeactivatetimeString('2021-07-18 16:11:00 Europe/Amsterdam');
+        $em->persist($other);
+        $em->flush();
+
+        $this->roles = ['jury'];
+        $this->setupUser();
+        $url = '/contests/other/clarifications.html';
+        $this->verifyApiResponse('GET', $url, 404, 'demo');
+        $content = $this->verifyApiResponse('GET', $url . '?onlyActive=false', 200, 'demo');
+        self::assertStringContainsString('Clarifications for Other contest', $content);
+        self::assertStringNotContainsString('Lunch is served', $content);
+    }
+
+    public function testClarificationsHtmlRequiresJury(): void
+    {
+        $this->roles = ['api_reader'];
+        $this->setupUser();
+        $url = '/contests/' . $this->getDemoContestId() . '/clarifications.html';
+        $this->verifyApiResponse('GET', $url, 403, 'demo');
     }
 
     public function testScoreboardZip(): void

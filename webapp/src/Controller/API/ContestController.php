@@ -112,6 +112,34 @@ class ContestController extends AbstractRestController
     }
 
     /**
+     * Get the jury's HTML export of the contest clarifications, including private replies.
+     * @throws NonUniqueResultException
+     */
+    #[IsGranted('ROLE_JURY')]
+    #[Rest\Get(path: '/{cid}/clarifications.html', name: 'contest_clarifications_html')]
+    #[OA\Response(
+        response: 200,
+        description: 'The contest clarifications as an HTML document',
+        content: new OA\MediaType(mediaType: 'text/html')
+    )]
+    #[OA\Parameter(ref: '#/components/parameters/cid')]
+    #[OA\Parameter(
+        name: 'onlyActive',
+        description: 'Set to false to export clarifications after contest deactivation',
+        in: 'query',
+        schema: new OA\Schema(type: 'boolean', default: true)
+    )]
+    public function clarificationsHtmlAction(Request $request, string $cid): Response
+    {
+        $contest = $this->getContestWithId($request, $cid);
+
+        return new Response($this->dj->getClarificationsHtml($contest), headers: [
+            'Content-Type' => 'text/html; charset=UTF-8',
+            'Content-Disposition' => 'attachment; filename="clarifications.html"',
+        ]);
+    }
+
+    /**
      * Get the results for the given contest as a TSV file.
      * @throws NonUniqueResultException
      */

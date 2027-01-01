@@ -6,6 +6,7 @@ use App\DataTransferObject\ContestStatus;
 use App\Doctrine\DBAL\Types\JudgeTaskType;
 use App\Entity\AssetEntityInterface;
 use App\Entity\AuditLog;
+use App\Entity\Clarification;
 use App\Entity\Contest;
 use App\Entity\ContestProblem;
 use App\Entity\Executable;
@@ -1756,6 +1757,46 @@ class DOMJudgeService implements ResetInterface
                 'hash' => $compileExecutable->getHash(),
             ]
         );
+    }
+
+    public function getClarificationsHtml(Contest $contest): string
+    {
+        $queues = $this->clarificationService->getClarificationQueues();
+        $queues[''] ??= 'Unassigned issues';
+
+        /** @var Clarification[] $clarifications */
+        $clarifications = $this->clarificationService
+            ->getQueryBuilder(internalContestId: $contest->getCid(), includeProblemsOutsideContest: true)
+            ->select('clar')
+            ->addOrderBy('clar.category')
+            ->addOrderBy('p.probid')
+            ->addOrderBy('clar.submittime')
+            ->addOrderBy('clar.clarid')
+            ->getQuery()
+            ->getResult();
+
+        $grouped = [];
+        foreach ($clarifications as $clarification) {
+            if (!$clarification->getInReplyTo()) {
+                $queue = $clarification->getQueue() ?? '';
+                $grouped[$queue][$clarification->getExternalid()] = $clarification;
+            }
+        }
+
+        $problems = [];
+        foreach ($contest->getProblems() as $cp) {
+            $problems[$cp->getProblem()->getProbid()] = $cp;
+        }
+
+        return $this->twig->render('jury/export/clarifications.html.twig', [
+            'domjudgeVersion' => $this->domjudgeVersion,
+            'title' => sprintf('Clarifications for %s', $contest->getName()),
+            'grouped' => $grouped,
+            'queues' => $queues,
+            'categories' => $this->clarificationService->getClarificationCategories(),
+            'contest' => $contest,
+            'problems' => $problems,
+        ]);
     }
 
     public function getScoreboardZip(

@@ -3,9 +3,7 @@
 namespace App\Controller\Jury;
 
 use App\Controller\BaseController;
-use App\Entity\Clarification;
 use App\Entity\Contest;
-use App\Entity\ContestProblem;
 use App\Entity\Problem;
 use App\Entity\TeamCategory;
 use App\Form\Type\ContestExportType;
@@ -16,7 +14,6 @@ use App\Form\Type\ProblemsExportType;
 use App\Form\Type\ProblemsImportType;
 use App\Form\Type\ProblemUploadType;
 use App\Form\Type\TsvImportType;
-use App\Service\ClarificationService;
 use App\Service\ConfigurationService;
 use App\Service\DOMJudgeService;
 use App\Service\EventLogService;
@@ -50,7 +47,6 @@ class ImportExportController extends BaseController
         EntityManagerInterface $em,
         protected readonly ScoreboardService $scoreboardService,
         DOMJudgeService $dj,
-        protected readonly ClarificationService $clarificationService,
         protected readonly ConfigurationService $config,
         protected readonly EventLogService $eventLogService,
         protected readonly ImportProblemService $importProblemService,
@@ -371,12 +367,13 @@ class ImportExportController extends BaseController
     #[Route(path: '/export/clarifications.html', name: 'jury_html_export_clarifications')]
     public function exportClarificationsHtmlAction(): Response
     {
-        try {
-            return $this->getClarificationsHtml();
-        } catch (BadRequestHttpException $e) {
-            $this->addFlash('danger', $e->getMessage());
+        $contest = $this->dj->getCurrentContest();
+        if ($contest === null) {
+            $this->addFlash('danger', 'No current contest');
             return $this->redirectToRoute('jury_import_export');
         }
+
+        return new Response($this->dj->getClarificationsHtml($contest));
     }
 
     protected function getResultsHtml(
@@ -522,74 +519,6 @@ class ImportExportController extends BaseController
         ];
 
         return $this->twig->render('jury/export/results.html.twig', $data);
-    }
-
-    protected function getClarificationsHtml(): Response
-    {
-        $contest = $this->dj->getCurrentContest();
-        if ($contest === null) {
-            throw new BadRequestHttpException('No current contest');
-        }
-
-        $queues              = (array)$this->clarificationService->getClarificationQueues();
-        $clarificationQueues = ['' => 'Unassigned issues'];
-        foreach ($queues as $key => $val) {
-            $clarificationQueues[$key] = $val;
-        }
-
-        $categories = (array)$this->clarificationService->getClarificationCategories();
-
-        $clarificationCategories = [];
-        foreach ($categories as $key => $val) {
-            $clarificationCategories[$key] = $val;
-        }
-
-        /** @var Clarification[] $clarifications */
-        $clarifications = $this->clarificationService->getQueryBuilder(externalContestId: $contest->getExternalid(), includeProblemsOutsideContest: true)
-            ->select('clar')
-            ->addOrderBy('clar.category')
-            ->addOrderBy('p.probid')
-            ->addOrderBy('clar.submittime')
-            ->addOrderBy('clar.clarid')
-            ->getQuery()
-            ->getResult();
-
-        $grouped = [];
-
-        foreach ($clarifications as $clarification) {
-            $queue = $clarification->getQueue() ?? '';
-
-            if (!$clarification->getInReplyTo()) {
-                if (!isset($grouped[$queue])) {
-                    $grouped[$queue] = [];
-                }
-                $grouped[$queue][$clarification->getExternalid()] = $clarification;
-            }
-        }
-
-        /** @var ContestProblem[] $contestProblems */
-        $contestProblems = $this->em->createQueryBuilder()
-            ->from(ContestProblem::class, 'cp')
-            ->select('cp')
-            ->andWhere('cp.contest = :contest')
-            ->setParameter('contest', $contest)
-            ->getQuery()
-            ->getResult();
-        $contestProblemsIndexed = [];
-        foreach ($contestProblems as $cp) {
-            $contestProblemsIndexed[$cp->getProblem()->getProbid()] = $cp;
-        }
-        $contestProblems = $contestProblemsIndexed;
-
-        return $this->render('jury/export/clarifications.html.twig', [
-            'domjudgeVersion' => $this->domjudgeVersion,
-            'title' => sprintf('Clarifications for %s', $contest->getName()),
-            'grouped' => $grouped,
-            'queues' => $clarificationQueues,
-            'categories' => $clarificationCategories,
-            'contest' => $contest,
-            'problems' => $contestProblems,
-        ]);
     }
 
     /**
