@@ -118,8 +118,10 @@ cd "$WORKDIR"
 # Make compile dir accessible and writable for RUNUSER:
 chmod a+rwx "$WORKDIR/compile"
 
-# Create files which are expected to exist: compiler output and runtime
-touch compile.out compile.meta
+# Create files which are expected to exist: compiler output and runtime.
+# Restrict to 0600 so domjudge-run cannot read them inside the chroot.
+touch compile.out compile.tmp compile.meta
+chmod 0600 compile.out compile.tmp compile.meta
 
 # Copy compile script into chroot
 mkdir -p "$WORKDIR/compile-script"
