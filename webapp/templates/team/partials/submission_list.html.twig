@@ -41,7 +41,7 @@
             <tr class="{{ classes }}">
                 <td>
                     <a data-ajax-modal data-ajax-modal-after="markSeen" {% if link %}href="{{ link }}"{% endif %}>
-                        {{ submission.submittime | printtime(null, submission.contest) }}
+                        {{ submission.submittime | printtime(null, submission.contest, maskOutsideContest: true) }}
                     </a>
                 </td>
                 <td class="probid">

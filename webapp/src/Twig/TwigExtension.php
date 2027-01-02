@@ -56,7 +56,8 @@ class TwigExtension
         protected readonly string $projectDir,
     ) {}
 
-    private function maybeMaskDatetime(Contest $contest, float $relativeTime): string
+    /** Return a mask label if the time is outside the contest, or null when it is inside. */
+    private function maybeMaskDatetime(Contest $contest, float $relativeTime): ?string
     {
         if ($relativeTime < 0) {
             return "Before contest";
@@ -65,7 +66,7 @@ class TwigExtension
             // The case where it would be exactly at EndTime is important to display
             return "After contest";
         }
-        return '';
+        return null;
     }
 
     #[AsTwigFilter('base64')]
@@ -117,15 +118,15 @@ class TwigExtension
      * @param bool $maskOutsideContest When true and contest is given replace time with before/after.
      */
     #[AsTwigFilter('printtime')]
-    public function printtime(string|float|null $datetime, ?string $format = null, ?Contest $contest = null, bool $maskOutsideContest = true): string
+    public function printtime(string|float|null $datetime, ?string $format = null, ?Contest $contest = null, bool $maskOutsideContest = false): string
     {
         if ($datetime === null) {
             $datetime = Utils::now();
         }
         if ($contest !== null) {
             $relativeTime = $contest->getContestTime((float)$datetime);
-            if ($maskOutsideContest && ($maskedDatetime = $this->maybeMaskDatetime($contest, $relativeTime)) !== '') {
-                return $maskedDatetime;
+            if ($maskOutsideContest && ($masked = $this->maybeMaskDatetime($contest, $relativeTime)) !== null) {
+                return $masked;
             }
             if ($this->config->get('show_relative_time')) {
                 $sign         = ($relativeTime < 0 ? -1 : 1);
@@ -188,12 +189,18 @@ class TwigExtension
      * and a hover title attribute with the full datetime string.
      *
      * @param Contest|null $contest If given, print time relative to that contest start.
+     * @param bool $maskOutsideContest When true and contest is given replace time with before/after.
      */
     #[AsTwigFilter('printtimeHover', isSafe: ['html'])]
-    public function printtimeHover(string|float $datetime, ?Contest $contest = null, bool $maskOutsideContest = true): string
+    public function printtimeHover(string|float $datetime, ?Contest $contest = null, bool $maskOutsideContest = false): string
     {
-        $title = $maskOutsideContest ? $this->maybeMaskDatetime($contest, $contest->getContestTime((float)$datetime)) : Utils::printtime($datetime, 'Y-m-d H:i:s (T)');
-        return '<span title="' . $title . '">' .
+        if ($maskOutsideContest && $contest !== null) {
+            $masked = $this->maybeMaskDatetime($contest, $contest->getContestTime((float)$datetime));
+            if ($masked !== null) {
+                return $masked;
+            }
+        }
+        return '<span title="' . Utils::printtime($datetime, 'Y-m-d H:i:s (T)') . '">' .
                $this->printtime($datetime, null, $contest) .
                '</span>';
     }
