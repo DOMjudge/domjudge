@@ -217,6 +217,20 @@ must be generated that will function as the executable: the script
 must run the interpreter on the source. See for example ``pl``
 and ``java_javac_detect`` in the list of executables.
 
+Executables with a timefactor
+-----------------------------
+Some programming languages can have multiple executables providing that language.
+Depending on the implementation especially for interpreted implementations this can
+add some overhead. DOMjudge allows to add an alternative timefactor which multiplies
+the allowed execution time by that factor, this can in theory help mitigate the slower
+implementation of such a language implementation. In practice this is rarely fair
+as for example Java has a slow startup time for the JVM but is afterwards consistent so
+the factor would be different hard to configure for both testcases with a short timelimit
+with the JVM startup taking up a relative large portion and problems with a longer timelimit
+where the JVM startup is neglegible for correct algorithmic implementations. Similar slow
+implementations like CPython are slower for certain instructions but not for others resulting
+in an advantage if such instructions are tweaked.
+
 Special run and compare programs
 --------------------------------
 To allow for problems that do not fit within the standard scheme of
