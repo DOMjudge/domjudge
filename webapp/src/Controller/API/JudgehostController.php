@@ -434,6 +434,31 @@ class JudgehostController extends AbstractFOSRestController
                         /** @var Judging $judging */
                         $judging = $query->getOneOrNullResult();
                     }
+
+                    $judgingId = $judging->getJudgingid();
+                    $contestId = $judging->getSubmission()->getContest()->getCid();
+                    $contestExternalid = $judging->getSubmission()->getContest()->getExternalid();
+                    $this->dj->auditlog('judging', (string)$judgingId, 'judged',
+                                        'compiler-error', $judgehost->getHostname(), $contestExternalid);
+
+                    $this->maybeUpdateActiveJudging($judging);
+                    if (!$this->config->get('verification_required') &&
+                        $judging->getValid()) {
+                        $this->eventLogService->log('judging', $judgingId,
+                                                    EventLogService::ACTION_UPDATE, $contestId);
+                    }
+
+                    $submission = $judging->getSubmission();
+                    $contest    = $submission->getContest();
+                    $team       = $submission->getTeam();
+                    $problem    = $submission->getProblem();
+                    // Outside any transaction, as ScoreboardService requires: it takes a MariaDB
+                    // advisory lock and would otherwise hold it across the caller's row locks.
+                    $this->scoreboardService->calculateScoreRow($contest, $team, $problem);
+
+                    $message = sprintf("submission %s, judging %d: compiler-error",
+                                       $submission->getExternalid(), $judging->getJudgingid());
+                    $this->dj->alert('reject', $message);
                 } elseif ($judging->getResult() !== Judging::RESULT_COMPILER_ERROR) {
                     // The new result contradicts a former one, that's not good.
                     // Since at least one other judgehost was successful, but we were not, assume that the
@@ -446,33 +471,6 @@ class JudgehostController extends AbstractFOSRestController
 
                     $this->em->flush();
                 }
-
-                $judgingId = $judging->getJudgingid();
-                $contestId = $judging->getSubmission()->getContest()->getCid();
-                $contestExternalid = $judging->getSubmission()->getContest()->getExternalid();
-                $this->dj->auditlog('judging', (string)$judgingId, 'judged',
-                                    'compiler-error', $judgehost->getHostname(), $contestExternalid);
-
-                if ($claimed) {
-                    $this->maybeUpdateActiveJudging($judging);
-                }
-                if (!$this->config->get('verification_required') &&
-                    $judging->getValid()) {
-                    $this->eventLogService->log('judging', $judgingId,
-                                                EventLogService::ACTION_UPDATE, $contestId);
-                }
-
-                $submission = $judging->getSubmission();
-                $contest    = $submission->getContest();
-                $team       = $submission->getTeam();
-                $problem    = $submission->getProblem();
-                // Outside any transaction, as ScoreboardService requires: it takes a MariaDB
-                // advisory lock and would otherwise hold it across the caller's row locks.
-                $this->scoreboardService->calculateScoreRow($contest, $team, $problem);
-
-                $message = sprintf("submission %s, judging %d: compiler-error",
-                                   $submission->getExternalid(), $judging->getJudgingid());
-                $this->dj->alert('reject', $message);
             }
         } else {
             throw new BadRequestHttpException('Inconsistent data, no compilation data provided.');
@@ -956,7 +954,7 @@ class JudgehostController extends AbstractFOSRestController
             } else {
                 // Give back only the unfinished runs that this judgehost had claimed; runs
                 // that already have a result stay where they are.
-                $this->em->getConnection()->executeStatement(
+                $givenBack = $this->em->getConnection()->executeStatement(
                     'UPDATE judgetask jt
                         INNER JOIN judging_run jr ON jr.judgetaskid = jt.judgetaskid
                         SET jt.judgehostid = NULL, jt.starttime = NULL
@@ -968,6 +966,32 @@ class JudgehostController extends AbstractFOSRestController
                         'judgehostid' => $judgehost->getJudgehostid(),
                     ]
                 );
+
+                // Ensure the judging is back in the queue if valid unassigned tasks remain;
+                // getJudgetasks() deletes the QueueTask once all tasks have been handed out.
+                if ($givenBack > 0) {
+                    $minPriority = $this->em->getConnection()->fetchOne(
+                        'SELECT MIN(priority) FROM judgetask WHERE jobid = :jobid AND valid = 1 AND judgehostid IS NULL AND type = :type',
+                        ['jobid' => $judgingId, 'type' => JudgeTaskType::JUDGING_RUN]
+                    );
+                    if ($minPriority !== false && $minPriority !== null) {
+                        $queueTask = $this->em->getRepository(QueueTask::class)->findOneBy(['judging' => $judging]);
+                        if ($queueTask === null) {
+                            $submission = $judging->getSubmission();
+                            $queueTask = new QueueTask();
+                            $queueTask
+                                ->setJudging($judging)
+                                ->setPriority((int)$minPriority)
+                                ->setTeam($submission->getTeam())
+                                ->setTeamPriority((int)$submission->getSubmittime())
+                                ->setStartTime(null);
+                            $this->em->persist($queueTask);
+                        } else {
+                            $queueTask->setStartTime(null);
+                        }
+                        $this->em->flush();
+                    }
+                }
             }
 
             if ($judgehost === null) {
@@ -1104,6 +1128,11 @@ class JudgehostController extends AbstractFOSRestController
         $judgingRun = $this->em->getRepository(JudgingRun::class)->findOneBy(['judgetaskid' => $judgeTaskId]);
         $judging = $judgingRun->getJudging();
 
+        $oldResult = $judging->getResult();
+        if ($oldResult === 'aborted' || $oldResult === Judging::RESULT_COMPILER_ERROR) {
+            return false;
+        }
+
         // Result of this judging_run has been stored. now check whether
         // we're done or if more testcases need to be judged.
 
@@ -1119,8 +1148,6 @@ class JudgehostController extends AbstractFOSRestController
             ->getQuery()
             ->getArrayResult();
         $runresults = array_column($runs, 'runresult');
-
-        $oldResult = $judging->getResult();
 
         $lazyEval = DOMJudgeService::EVAL_LAZY;
         $problem = $judging->getSubmission()->getProblem();
@@ -1156,8 +1183,8 @@ class JudgehostController extends AbstractFOSRestController
                     // Somebody else recorded a verdict in the meantime.
                     $this->em->refresh($judging);
                     $oldResult = $judging->getResult();
-                    if ($oldResult === 'aborted') {
-                        // Cancelled while we worked on it: throw away our work.
+                    if ($oldResult === 'aborted' || $oldResult === Judging::RESULT_COMPILER_ERROR) {
+                        // Cancelled or failed compilation while we worked on it: throw away our work.
                         return false;
                     }
                     // The verdict (and score) of the judgehost that got there first stands, it also
@@ -1226,12 +1253,6 @@ class JudgehostController extends AbstractFOSRestController
             // Only update if the current result is different from what we had before.
             // This should only happen when the old result was NULL.
             if ($oldResult !== $result) {
-                if ($oldResult === 'aborted') {
-                    // This judging was cancelled while we worked on it,
-                    // probably as part of a cancelled rejudging.
-                    // Throw away our work, and return that we're done.
-                    return false;
-                }
                 if ($oldResult !== null) {
                     throw new BadMethodCallException('internal bug: the evaluated result changed during judging');
                 }
@@ -1949,7 +1970,7 @@ class JudgehostController extends AbstractFOSRestController
         }
 
         if ($request->request->has('max_batchsize')) {
-            $max_batchsize = $request->request->get('max_batchsize');
+            $max_batchsize = $request->request->getInt('max_batchsize');
         } else {
             // Heuristically determine how to pick a good batch size.
             $numQueueTasks = $this->em->createQueryBuilder()
