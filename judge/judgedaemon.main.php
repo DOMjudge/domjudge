@@ -798,6 +798,13 @@ class JudgeDaemon
                 );
                 $cnt = 0;
                 foreach ($candidateDirs as $d) {
+                    if ($this->lastWorkdir !== null && dirname($this->lastWorkdir) === $d) {
+                        @chdir($workdirpath);
+                        if (!$this->maybeCleanupJudging()) {
+                            logmsg(LOG_WARNING, "  - skipping $d: chroot unmount failed.");
+                            continue;
+                        }
+                    }
                     $cnt++;
                     logmsg(LOG_INFO, "  - deleting $d");
                     if (!$this->runCommandSafe(['rm', '-rf', $d])) {
@@ -1591,11 +1598,13 @@ class JudgeDaemon
     /**
      * Tear down the chroot environment of the last workdir, if any.
      * Resets $this->lastWorkdir so the same chroot is never stopped twice.
+     *
+     * @return bool True if there was nothing to clean up or the chroot stopped cleanly.
      */
-    private function maybeCleanupJudging(): void
+    private function maybeCleanupJudging(): bool
     {
         if ($this->lastWorkdir === null) {
-            return;
+            return true;
         }
         $workdir = $this->lastWorkdir;
         $this->lastWorkdir = null;
@@ -1612,12 +1621,15 @@ class JudgeDaemon
             // compile/test-run cycle, we don't know whether we're in one here,
             // and worst case, the chroot script will fail the next time when
             // starting.
+            return false;
         }
 
         // Evict all contents of the workdir from the kernel fs cache
         if (!$this->runCommandSafe([LIBJUDGEDIR . '/evict', '-x', $workdir])) {
             warning("evict script failed, continuing gracefully");
         }
+
+        return true;
     }
 
     /**
