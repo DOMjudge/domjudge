@@ -193,7 +193,10 @@ commandline to
 ``GRUB_CMDLINE_LINUX_DEFAULT="quiet cgroup_enable=memory swapaccount=1"``
 Optionally the timings can be made more stable by not letting the OS schedule
 any other tasks on the same CPU core the judgedaemon is using:
-``GRUB_CMDLINE_LINUX_DEFAULT="quiet cgroup_enable=memory swapaccount=1 isolcpus=2"``
+``GRUB_CMDLINE_LINUX_DEFAULT="quiet cgroup_enable=memory swapaccount=1 irqaffinity=0-1 isolcpus=domain,managed_irq,2"``
+This reserves CPU 2 for the judgedaemon and instructs the kernel to
+also minimize executing interrupt code on it by trying to schedule
+these on CPUs 0 and 1 only. Adapt as needed.
 
 You have now configured the system to use cgroups. To create
 the actual cgroups that DOMjudge will use you need to run::

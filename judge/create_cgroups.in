@@ -18,6 +18,24 @@ cgroup_error_and_usage () {
     exit 1
 }
 
+cpu_partition_error () {
+    echo "$1" >&2
+    echo "The CPUs for the partition are the ones isolated with the 'isolcpus=' kernel
+option. Check that it lists only online CPUs and not all of them, or remove it
+to run without exclusive judging CPUs." >&2
+    exit 1
+}
+
+# Print the CPUs in a CPU list such as "0-1,3", one per line.
+expand_cpulist () {
+    echo "$1" | awk -F, '{
+        for (i = 1; i <= NF; i++) {
+            if (split($i, r, "-") == 1) r[2] = r[1]
+            for (c = r[1]; c <= r[2]; c++) print c
+        }
+    }'
+}
+
 # Writing to the cgroup filesystem requires root, so fail early with a
 # clear message instead of a confusing "Permission denied" further down.
 if [ "$(id -u)" -ne 0 ]; then
@@ -49,6 +67,60 @@ if [ "$fs_type" = "cgroup2" ]; then
     fi
     if ! echo "+memory +cpuset" >> /sys/fs/cgroup/domjudge/cgroup.subtree_control; then
         cgroup_error_and_usage "Error: Cannot add +memory +cpuset to domjudge/cgroup.subtree_control."
+    fi
+    # Give the CPUs isolated with the isolcpus= kernel option exclusively
+    # to DOMjudge, by making our cgroup a cpuset partition of exactly those
+    # CPUs: no task outside it can then run on them, not even one that sets
+    # its CPU affinity explicitly. The kernel only accepts isolcpus CPUs in
+    # an "isolated" partition, which, like isolcpus, has no load balancing.
+    isolated_cpus=$(cat /sys/devices/system/cpu/isolated 2>/dev/null)
+    if [ -n "$isolated_cpus" ]; then
+        DJCPUSET=/sys/fs/cgroup/domjudge
+        partition=$(cat "$DJCPUSET/cpuset.cpus.partition")
+        if [ "$partition" != "isolated" ]; then
+            # Older kernels check a new partition against the rules of its
+            # old state "member", which forbid isolcpus CPUs, and reject it:
+            # "partition config conflicts with housekeeping setup". They do
+            # check changing the CPUs of an isolated partition correctly, so
+            # form the partition on a housekeeping CPU first and then move
+            # it to the isolated CPUs. This is the workaround from the fix,
+            # commit 216217ebee16 ("cpuset: fix failure to enable isolated
+            # partition when containing isolcpus") in Linux 6.18, backported
+            # to 6.17.y; the bug came with 4a74e418881f ("cgroup/cpuset:
+            # Check partition conflict with housekeeping setup").
+            # https://git.kernel.org/torvalds/c/216217ebee16
+            housekeeping_cpu=$(expand_cpulist "$(cat /sys/devices/system/cpu/online)" \
+                | grep -vxF "$(expand_cpulist "$isolated_cpus")" | head -n 1)
+            if [ -z "$housekeeping_cpu" ]; then
+                cpu_partition_error "Error: No online CPU is left that is not isolated."
+            fi
+            if ! echo "$housekeeping_cpu" > "$DJCPUSET/cpuset.cpus"; then
+                cpu_partition_error "Error: Cannot set domjudge/cpuset.cpus to housekeeping CPU $housekeeping_cpu."
+            fi
+            if ! echo isolated > "$DJCPUSET/cpuset.cpus.partition"; then
+                cpu_partition_error "Error: Cannot make domjudge an isolated cpuset partition; kernel ($kernel_version) may be too old."
+            fi
+        fi
+        if ! echo "$isolated_cpus" > "$DJCPUSET/cpuset.cpus"; then
+            cpu_partition_error "Error: Cannot set domjudge/cpuset.cpus to the isolated CPUs ($isolated_cpus)."
+        fi
+        # The writes succeed even when the kernel cannot form the partition,
+        # so read back its state, which then includes the reason.
+        partition=$(cat "$DJCPUSET/cpuset.cpus.partition")
+        if [ "$partition" != "isolated" ]; then
+            cpu_partition_error "Error: cpuset partition domjudge of CPUs $isolated_cpus is not valid: $partition"
+        fi
+        effective_cpus=$(cat "$DJCPUSET/cpuset.cpus.effective")
+        if [ "$(expand_cpulist "$effective_cpus")" != "$(expand_cpulist "$isolated_cpus")" ]; then
+            cpu_partition_error "Error: cpuset partition domjudge has CPUs $effective_cpus instead of $isolated_cpus."
+        fi
+        # The housekeeping CPU must not be left isolated.
+        if [ -r /sys/fs/cgroup/cpuset.cpus.isolated ]; then
+            all_isolated_cpus=$(cat /sys/fs/cgroup/cpuset.cpus.isolated)
+            if [ "$(expand_cpulist "$all_isolated_cpus")" != "$(expand_cpulist "$isolated_cpus")" ]; then
+                cpu_partition_error "Error: The kernel isolates CPUs $all_isolated_cpus instead of $isolated_cpus."
+            fi
+        fi
     fi
     if grep -q ":/$" /proc/self/cgroup; then
         cgroup_error_and_usage "Error: Cgroups not configured properly, missing cgroup hierarchy prefix under /proc/self/cgroup. If running in a container, make sure to set cgroupns=host."

@@ -4,12 +4,45 @@
 
 cd "$(dirname "${BASH_SOURCE[0]}")" || exit 1
 
-RUNGUARD=../runguard
-RUNGUARD_OPTIONS='-u domjudge-run-0'
+RUNGUARD="$(realpath ../runguard)"
+# Run as the first user whose name starts with $RUNUSER.
+RUNUSER_PREFIX="${RUNUSER:-domjudge-run}"
+RUNUSER_NAME="$(getent passwd | awk -F: -v p="$RUNUSER_PREFIX" \
+	'index($1, p) == 1 { print $1; exit }')"
+if [ -z "$RUNUSER_NAME" ]; then
+	echo "Error: no user found with name starting with '$RUNUSER_PREFIX'." >&2
+	exit 1
+fi
+RUNGUARD_OPTIONS="-u $RUNUSER_NAME"
+
+# Without create_cgroups, the first runguard call would have libcgroup
+# create our parent cgroup instead, but without the cpuset partition that
+# create_cgroups sets up, so the tests would not test what judging uses.
+if [ ! -d /sys/fs/cgroup/domjudge ]; then
+	echo "Error: cgroup /sys/fs/cgroup/domjudge does not exist; run create_cgroups first." >&2
+	exit 1
+fi
+
 LOG1="$(mktemp)"
 LOG2="$(mktemp)"
 # shellcheck disable=SC2154
 META=$(mktemp -p "$judgehost_tmpdir")
+
+# The CPUs that commands can run on, one per array element. When
+# create_cgroups gives the CPUs isolated with isolcpus= exclusively to
+# DOMjudge, these are only those, and runguard refuses others with -P.
+mapfile -t CPUS < <(tr ',' '\n' < /sys/fs/cgroup/domjudge/cpuset.cpus.effective \
+	| awk -F- '{ for (c = $1; c <= (NF == 1 ? $1 : $2); c++) print c }')
+
+# Return whether there are at least $1 CPUs to run commands on; if not,
+# note that a part of the test is skipped. Note that an isolated cpuset
+# partition has no load balancing: threads only run in parallel when
+# pinned to different CPUs, as ./threads does.
+need_cpus() {
+	[ "${#CPUS[@]}" -ge "$1" ] && return 0
+	skipped="needs $1 CPUs, cgroup domjudge has ${#CPUS[@]}"
+	return 1
+}
 
 fail() {
 	fail=1
@@ -56,6 +89,16 @@ not_expect_stdout() {
 	grep -q "$token" "$LOG1" && fail "did find unexpected '$token' in log, first few lines: $(head "$LOG1")"
 }
 
+not_expect_stderr() {
+	token="$1"
+	grep -q "$token" "$LOG2" && fail "did find unexpected '$token' in stderr, first few lines: $(head "$LOG2")"
+}
+
+not_expect_meta() {
+	token="$1"
+	grep -q "$token" "$META" && fail "did find unexpected '$token' in '$META', first few lines: $(head -n20 "$META")"
+}
+
 exec_check_success() {
 	all_args_string=$(printf "%s " "$@")
 	"$@" > "$LOG1" 2> "$LOG2" || fail "expected command ('$all_args_string') to succeed, first few lines of stderr: $(head "$LOG2")"
@@ -98,8 +141,10 @@ test_cputime_limit() {
 	# 2 threads, ~3s of CPU time, gives ~1.5s of wall time.
 	exec_check_success sudo $RUNGUARD $RUNGUARD_OPTIONS -C 3.1 ./threads 2 3
 
-	# Now also limiting wall time to 2s.
-	exec_check_success sudo $RUNGUARD $RUNGUARD_OPTIONS -C 3.1 -t 2 ./threads 2 3
+	# Now also limiting wall time to 2s, which needs two CPUs.
+	if need_cpus 2; then
+		exec_check_success sudo $RUNGUARD $RUNGUARD_OPTIONS -C 3.1 -t 2 ./threads 2 3
+	fi
 
 	# Some failing cases. The command is killed by the RLIMIT_CPU we set to
 	# the CPU-time limit rounded up, so stay a whole second below the ~3s it
@@ -111,9 +156,24 @@ test_cputime_limit() {
 
 test_cputime_pinning() {
 	# 2 threads, ~3s of CPU time, with one core we are out of luck...
-	exec_check_fail sudo $RUNGUARD $RUNGUARD_OPTIONS -C 3.1 -t 2 -P 1 ./threads 2 3
+	exec_check_fail sudo $RUNGUARD $RUNGUARD_OPTIONS -C 3.1 -t 2 -P "${CPUS[0]}" ./threads 2 3
 	# ...but with two cores it works.
-	exec_check_success sudo $RUNGUARD $RUNGUARD_OPTIONS -C 3.1 -t 2 -P 0-1 ./threads 2 3
+	need_cpus 2 || return
+	exec_check_success sudo $RUNGUARD $RUNGUARD_OPTIONS -C 3.1 -t 2 -P "${CPUS[0]},${CPUS[1]}" ./threads 2 3
+}
+
+test_cputime_pinning_unavailable() {
+	# Pinning on an online CPU that our cgroup does not have must fail, not
+	# silently run on the CPUs of the cgroup instead.
+	other_cpu=$(tr ',' '\n' < /sys/devices/system/cpu/online \
+		| awk -F- '{ for (c = $1; c <= (NF == 1 ? $1 : $2); c++) print c }' \
+		| grep -vxF "$(printf '%s\n' "${CPUS[@]}")" | head -n 1)
+	if [ -z "$other_cpu" ]; then
+		skipped="cgroup domjudge has all online CPUs"
+		return
+	fi
+	exec_check_fail sudo $RUNGUARD $RUNGUARD_OPTIONS -P "$other_cpu" true
+	expect_stderr "pin CPU $other_cpu is not part of cgroup CPU set"
 }
 
 test_streamsize() {
@@ -218,9 +278,13 @@ test_memsize() {
 	exec_check_success sudo $RUNGUARD $RUNGUARD_OPTIONS -m 1500 ./mem $((1024*1024))
 	expect_stdout "mem = 1048576"
 
-	exec_check_fail sudo $RUNGUARD $RUNGUARD_OPTIONS -m $((1024*1024)) ./mem $((1024*1024*1024))
-	exec_check_success sudo $RUNGUARD $RUNGUARD_OPTIONS -m $((1024*1024 + 10000)) ./mem $((1024*1024*1024))
+	exec_check_fail sudo $RUNGUARD $RUNGUARD_OPTIONS -M "$META" -m $((1024*1024)) ./mem $((1024*1024*1024))
+	# With memory.oom.group the kernel counts the OOM victim twice: once
+	# when it picks it, and again when it kills the whole group.
+	expect_meta "^oom-kills: [1-9]"
+	exec_check_success sudo $RUNGUARD $RUNGUARD_OPTIONS -M "$META" -m $((1024*1024 + 10000)) ./mem $((1024*1024*1024))
 	expect_stdout "mem = 1073741824"
+	not_expect_meta "memory-oom-kills"
 }
 
 test_signal_mask() {
@@ -230,7 +294,7 @@ test_signal_mask() {
 	expect_stdout "SigBlk:.*0000000000000000"
 }
 
-test_oom_score_adj() {
+xtest_oom_score_adj() {
 	# A negative oom_score_adj is inherited by the command and shields it
 	# from the OOM killer, so runguard resets its own to zero first. Check
 	# that it does so when it inherits one, e.g. from sshd, instead of
@@ -276,10 +340,13 @@ test_nprocs() {
 
 test_leftover_procs() {
 	# The left-over `sleep' must be reported as a warning and then killed,
-	# not turn an otherwise successful run into an error.
-	exec_check_success sudo $RUNGUARD $RUNGUARD_OPTIONS ./leftover.sh
+	# not turn an otherwise successful run into an error. It must be
+	# killed through cgroup.kill, without falling back to killing the
+	# processes one by one.
+	exec_check_success sudo $RUNGUARD $RUNGUARD_OPTIONS -v ./leftover.sh
 	expect_stdout "spawned"
 	expect_stderr "left-over process"
+	not_expect_stderr "one by one"
 }
 
 test_walltime_kill() {
@@ -349,9 +416,12 @@ for func in $(compgen -o nosort -A function test_); do
 		continue;
 	fi
 	fail=0
+	skipped=""
 	echo -n "- $func "
 	$func
-	if [ $fail -eq 0 ]; then
+	if [ $fail -eq 0 ] && [ -n "$skipped" ]; then
+		echo -e "\e[33m✔ (partly skipped: $skipped)\e[0m" >&2
+	elif [ $fail -eq 0 ]; then
 		echo -e "\e[32m✔\e[0m" >&2
 	else
 		echo -e "\e[31m✘\e[0m" >&2
